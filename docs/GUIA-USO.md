@@ -686,15 +686,25 @@ python tools/sd_tool.py info    tarjeta.img
 python tools/sd_tool.py convert tarjeta.img                     # MicroFS -> FAT
 ```
 
-**Formato (monitor v3.0.0):** la tarjeta es **FAT16 o FAT32**, como en un PC: un
+**Formato (monitor v3.0.0 y posteriores):** la tarjeta es **FAT16 o FAT32**, como en un PC: un
 MBR con la partición en el sector 2048 (o la FAT sola, sin MBR). El emulador crea
 las imágenes nuevas en FAT16, y el monitor ofrece formatear una que no tenga FAT.
 
-**Imágenes MicroFS** (monitor v2.9.x y anteriores): el monitor v3.0.0 no las lee.
-`convert` las pasa a FAT con todos sus archivos y guarda la original como
-`tarjeta.img.microfs`. Al abrir una, el emulador avisa.
+**Imágenes MicroFS** (monitor v2.9.x y anteriores): el monitor v3.0.0 y los
+posteriores no las leen. `convert` las pasa a FAT con todos sus archivos y guarda
+la original como `tarjeta.img.microfs`. Al abrir una, el emulador avisa.
 
-**Nombres:** 8.3, solo en el directorio raíz, con archivos de hasta **65535
+**Carpetas (monitor v3.1.0):** en el terminal del monitor, `CD`, `MKDIR` y
+`RMDIR` manejan carpetas (`CD /JUEGOS`, `CD ..`), y `LOAD`, `SAVE`, `DEL` y `LS`
+trabajan en la carpeta actual, que sale en el prompt (`/JUEGOS>`). En cambio, la
+ventana del emulador (`+ Añadir`, borrar, renombrar), el servidor de
+depuración (`/sdcard/...`, `/run`) y `sd_tool.py` solo manejan los **archivos
+del raíz**: no muestran las carpetas ni lo que hay dentro, y no dejan crear un
+archivo con el nombre de una carpeta. Para meter archivos en una carpeta, se
+añaden al raíz y se copian con el monitor (`LOAD` en el raíz, `CD` y `SAVE`), o
+se prepara la tarjeta en el PC.
+
+**Nombres:** 8.3, con archivos de hasta **65535
 bytes**. `LS` del monitor muestra los **16 primeros**; los demás se cargan con
 `LOAD` igual. Un nombre 8+3 completo se lista sin punto para que quepa en los 11
 caracteres de la ROM API: `ABCDEFGH.BIN` sale como `ABCDEFGHBIN`, y los dos
@@ -731,7 +741,7 @@ nombres valen para `LOAD`.
 
 Detalle completo en `../fpga-6502-16k/docs/07-MANUAL-PROGRAMACION.md`.
 
-### Cómo reparte la RAM el monitor (v3.0.0)
+### Cómo reparte la RAM el monitor (v3.1.0)
 
 | Rango | Uso |
 |---|---|
@@ -743,7 +753,7 @@ Detalle completo en `../fpga-6502-16k/docs/07-MANUAL-PROGRAMACION.md`.
 | `$0780-$07FF` | Pila de cc65 del monitor (crece hacia abajo desde `$07FF`) |
 | `$0800-$7FFF` | **RAM para programas** (30 KB seguidos) |
 | `$BE40-$BEFF` | Tabla de vídeo de la ROM API |
-| `$BF00-$BF8D` | Tabla de la ROM API y firma `ROMAPI` |
+| `$BF00-$BF9C` | Tabla de la ROM API, firma `ROMAPI` y funciones de carpetas |
 
 - Hasta la v2.8.0 la pila del monitor estaba en `$3E00-$3FFF`, en medio de la
   RAM. Los programas compilados para esa versión que guardan datos en
@@ -1861,7 +1871,7 @@ docs/
   PUTTY-SETUP.md       configuración del terminal
   img/                 capturas
 
-rom/monitor.bin        ROM del monitor v3.0.0 (16 KB)
+rom/monitor.bin        ROM del monitor v3.1.0 (16 KB)
 tarjeta.img            imagen FAT16 de 16 MB
 
 run.sh / run.bat       lanzadores

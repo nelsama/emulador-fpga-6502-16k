@@ -288,7 +288,7 @@ CPU:
   bucle de teclado, es normal; si no, está atascado.
 - **`SP` que baja sin volver** → desbordamiento de pila. En reposo suele rondar
   `F5`-`FD`. Es la pila del 6502; la de cc65 del monitor es otra: su puntero
-  está en `$0E-$0F` y ocupa `$0780-$07FF` (monitor v3.0.0). Si baja de `$0780`,
+  está en `$0E-$0F` y ocupa `$0780-$07FF` (monitor v3.0.0 y v3.1.0). Si baja de `$0780`,
   se ha desbordado.
 - **`ciclos`** sirve para medir cuánto tarda una rutina sin instrumentarla:
   lee antes y después y resta.

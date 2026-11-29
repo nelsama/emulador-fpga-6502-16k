@@ -92,7 +92,9 @@ normales; el SID player va en `2700`). Si no la conoces, no la adivines.
 ## 5. Los nombres de archivo son 8.3
 
 **Restricción.** El FAT del monitor solo usa nombres 8.3 (8 de base + 3 de
-extensión) del directorio raíz. Un 8+3 completo se lista sin punto
+extensión). La ventana del emulador, el servidor de depuración y `sd_tool.py`
+solo ven los archivos del directorio raíz; las carpetas (monitor v3.1.0) se
+manejan desde el monitor con `CD`, `MKDIR` y `RMDIR`. Un 8+3 completo se lista sin punto
 (`ABCDEFGHBIN`) para que quepa en los 11 caracteres de la ROM API.
 
 **Qué se ve.** Un archivo añadido como `river_raid_deluxe.bin` aparece en la SD

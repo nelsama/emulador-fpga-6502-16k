@@ -178,6 +178,20 @@ class Fat:
                      for c in self.chain(self.first(e)) for i in range(self.spc))
         return d[:self.size(e)]
 
+    def is_dir(self, raw):
+        """True si el raiz tiene una carpeta visible con el nombre 8.3 raw (las
+        carpetas las crea el monitor v3.1.0 o el PC; esta herramienta solo
+        maneja los archivos del raiz)."""
+        for s in self.root_sectors():
+            for i in range(16):
+                o = s * SECTOR + i * 32
+                e = self.data[o:o + 32]
+                if e[0] == 0:
+                    return False
+                if e[0] != 0xE5 and e[11] & 0x1E == 0x10 and bytes(e[:11]) == raw:
+                    return True
+        return False
+
     def free_slot(self):
         for s in self.root_sectors():
             for i in range(16):
@@ -201,6 +215,8 @@ class Fat:
         raw = name83(name)
         if raw is None:
             raise ValueError('nombre no valido (formato 8.3)')
+        if self.is_dir(raw):
+            raise ValueError('ya hay una carpeta con ese nombre')
         if len(payload) > MAX_SIZE:
             raise ValueError('archivo demasiado grande (max. 65535 bytes)')
         o, e = self.find(name)

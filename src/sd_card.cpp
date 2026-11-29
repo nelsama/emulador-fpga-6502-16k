@@ -359,6 +359,21 @@ uint8_t* SdCardImpl::buscar(const std::string& nombre83, uint32_t* sector) {
   return hallado;
 }
 
+// true si el raiz tiene una carpeta (de las que ve el monitor v3.1.0) con ese
+// nombre: un archivo no puede llamarse igual.
+bool SdCardImpl::hay_carpeta(const std::string& nombre83) const {
+  for (uint32_t s : sectores_raiz()) {
+    if ((size_t)(s + 1) * 512 > img_.size()) return false;
+    for (int i = 0; i < 16; i++) {
+      const uint8_t* e = img_.data() + (size_t)s * 512 + i * 32;
+      if (e[0] == 0) return false;
+      if (e[0] != 0xE5 && (e[11] & 0x1E) == 0x10 && std::memcmp(e, nombre83.data(), 11) == 0)
+        return true;
+    }
+  }
+  return false;
+}
+
 uint32_t SdCardImpl::primer_cluster(const uint8_t* e) const {
   return get16(e + 26) | (fat32_ ? (uint32_t)get16(e + 20) << 16 : 0);
 }
@@ -443,6 +458,7 @@ bool SdCardImpl::agregar_archivo(const std::string& nombre_in,
   if (nombre.empty()) return fallo("nombre no valido (formato 8.3)");
   // El monitor solo maneja archivos de 16 bits.
   if (datos.size() > 0xFFFF) return fallo("archivo demasiado grande (max. 65535 bytes)");
+  if (hay_carpeta(nombre)) return fallo("ya hay una carpeta con ese nombre");
 
   // Entrada: la del archivo del mismo nombre (se sustituye, como SAVE del
   // monitor) o la primera libre del raiz.
@@ -516,6 +532,7 @@ bool SdCardImpl::renombrar_archivo(const std::string& viejo_in,
   uint8_t* e = buscar(viejo, &sec);
   if (!e) return fallo("no existe");
   if (nuevo != viejo && buscar(nuevo, nullptr)) return fallo("ya existe un archivo con ese nombre");
+  if (hay_carpeta(nuevo)) return fallo("ya hay una carpeta con ese nombre");
   // Solo cambia el nombre; clusters y tamaño no.
   std::memcpy(e, nuevo.data(), 11);
   e[12] = 0;

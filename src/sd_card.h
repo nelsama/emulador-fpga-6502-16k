@@ -100,6 +100,7 @@ private:
   std::vector<uint32_t> cadena(uint32_t c) const;
   std::vector<uint32_t> sectores_raiz() const;
   uint8_t* buscar(const std::string& nombre83, uint32_t* sector);
+  bool hay_carpeta(const std::string& nombre83) const;
   uint32_t primer_cluster(const uint8_t* e) const;
   void liberar(uint32_t c);
 
