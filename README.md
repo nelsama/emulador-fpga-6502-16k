@@ -44,9 +44,9 @@ Y abre en el navegador **<http://localhost:8080>** para ver el vídeo en vivo.
 | Componente | Estado | Notas |
 |---|---|---|
 | CPU 6502 | ✅ | 151 opcodes, ciclos reales por instrucción |
-| RAM 32 KB + ROM 16 KB | ✅ | monitor v2.9.0, vectores mapeados |
+| RAM 32 KB + ROM 16 KB | ✅ | monitor v3.0.0, vectores mapeados |
 | UART | ✅ | fiel a `uart.vhd`, entrega a ritmo serial |
-| SD / SPI | ✅ | protocolo SD completo, formato MicroFS |
+| SD / SPI | ✅ | protocolo SD completo, FAT16/FAT32 (como el monitor v3.0.0) |
 | Timer / RTC | ✅ | contadores con latch, 6.75 MHz |
 | SID 6581 | ✅ | **reSIDfp** (VICE), reloj 27 MHz/28 |
 | Core de Vídeo | ✅ | tiles, sprites, scroll por bandas, paletas |
@@ -213,7 +213,7 @@ src/
   bus.*                mux de dispositivos + IRQ
   ram_rom.*            RAM + ROM
   uart.*               UART $C020-$C023
-  spi_sd.*, sd_card.*  SPI + tarjeta SD (MicroFS)
+  spi_sd.*, sd_card.*  SPI + tarjeta SD (FAT16/FAT32)
   timer.*              timer/RTC $C030-$C03F
   sid.*                SID sobre reSIDfp
   gpio_uart.*          GPIO $C000-$C003 (joystick + LEDs)
@@ -227,7 +227,7 @@ src/
 third_party/residfp/   núcleo SID de VICE (GPL v2+)
 tools/                 gen_font, gen_font_cp437, test_terminal, extract_rom,
                        sd_tool, diag_rx, crear_sd.sh, emu_agent.py
-rom/monitor.bin        ROM del monitor v2.9.0
+rom/monitor.bin        ROM del monitor v3.0.0
 sdcard/                contenido de la SD (la imagen se regenera con tools/crear_sd.sh)
 run.sh / run.bat             lanzadores (sin depuracion)
 run_debug.sh / run_debug.bat  lanzadores con depuracion HTTP

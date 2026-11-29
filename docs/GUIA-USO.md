@@ -674,24 +674,36 @@ EMU_WAV=cancion.wav EMU_AUDIO_DEVICE="Altavoces (EDIFIER  R19U)" ./run.sh
 
 ## 7. Herramientas de SD
 
-`tools/sd_tool.py` manipula la imagen MicroFS sin arrancar el emulador.
+`tools/sd_tool.py` manipula la imagen sin arrancar el emulador.
 
 ```bash
 python tools/sd_tool.py list    tarjeta.img                     # listar
 python tools/sd_tool.py inject  tarjeta.img juego.bin JUEGO.BIN # añadir
 python tools/sd_tool.py extract tarjeta.img JUEGO.BIN salida.bin
 python tools/sd_tool.py delete  tarjeta.img JUEGO.BIN
-python tools/sd_tool.py format  tarjeta.img
+python tools/sd_tool.py format  tarjeta.img                     # FAT16 de 16 MB
+python tools/sd_tool.py info    tarjeta.img
+python tools/sd_tool.py convert tarjeta.img                     # MicroFS -> FAT
 ```
 
-**Nombres:** 8 caracteres de base + 3 de extensión, con un máximo de **11 en total**
-(punto incluido): la tabla guarda 12 bytes con el `\0`, y el monitor no encuentra un
-nombre de 12. Caben **15 archivos** de hasta **65535 bytes**.
+**Formato (monitor v3.0.0):** la tarjeta es **FAT16 o FAT32**, como en un PC: un
+MBR con la partición en el sector 2048 (o la FAT sola, sin MBR). El emulador crea
+las imágenes nuevas en FAT16, y el monitor ofrece formatear una que no tenga FAT.
+
+**Imágenes MicroFS** (monitor v2.9.x y anteriores): el monitor v3.0.0 no las lee.
+`convert` las pasa a FAT con todos sus archivos y guarda la original como
+`tarjeta.img.microfs`. Al abrir una, el emulador avisa.
+
+**Nombres:** 8.3, solo en el directorio raíz, con archivos de hasta **65535
+bytes**. `LS` del monitor muestra los **16 primeros**; los demás se cargan con
+`LOAD` igual. Un nombre 8+3 completo se lista sin punto para que quepa en los 11
+caracteres de la ROM API: `ABCDEFGH.BIN` sale como `ABCDEFGHBIN`, y los dos
+nombres valen para `LOAD`.
 
 > **Los nombres largos se recortan, no se rechazan.** Al añadir un archivo desde
 > la ventana (`+ Añadir`) o con `sd_tool.py`, un nombre de Windows como
-> `river_raid_deluxe.bin` entra como `RIVER_RA.BI`. Lo que sí se rechaza es un
-> nombre vacío o con caracteres que no caben en 8.3 (`/`, `\\`).
+> `river_raid_deluxe.bin` entra como `RIVER_RA.BIN`. Lo que sí se rechaza es un
+> nombre vacío o con caracteres que no caben en 8.3 (`/`, `\`, `:`, `*`).
 
 **Otras herramientas:**
 
@@ -719,7 +731,7 @@ nombre de 12. Caben **15 archivos** de hasta **65535 bytes**.
 
 Detalle completo en `../fpga-6502-16k/docs/07-MANUAL-PROGRAMACION.md`.
 
-### Cómo reparte la RAM el monitor (v2.9.0)
+### Cómo reparte la RAM el monitor (v3.0.0)
 
 | Rango | Uso |
 |---|---|
@@ -727,8 +739,8 @@ Detalle completo en `../fpga-6502-16k/docs/07-MANUAL-PROGRAMACION.md`.
 | `$0020-$007F` | Página cero de los programas |
 | `$00F0-$00F7` | Parámetros de la ROM API |
 | `$0100-$01FF` | Pila del 6502 (compartida) |
-| `$0200-$065F` | Variables del monitor (tabla de MicroFS en `$0254`) |
-| `$0660-$07FF` | Pila de cc65 del monitor (crece hacia abajo desde `$07FF`) |
+| `$0200-$077F` | Variables del monitor y del FAT (tabla de archivos en `$0254`) |
+| `$0780-$07FF` | Pila de cc65 del monitor (crece hacia abajo desde `$07FF`) |
 | `$0800-$7FFF` | **RAM para programas** (30 KB seguidos) |
 | `$BE40-$BEFF` | Tabla de vídeo de la ROM API |
 | `$BF00-$BF8D` | Tabla de la ROM API y firma `ROMAPI` |
@@ -740,8 +752,8 @@ Detalle completo en `../fpga-6502-16k/docs/07-MANUAL-PROGRAMACION.md`.
 - Los programas no deben escribir en `$0200-$07FF`: la ROM API usa esas
   variables y esa pila mientras el programa corre.
 - Para ver la pila del monitor:
-  `curl -o pila.bin "http://localhost:8080/ram.bin?start=1632&len=416"`
-  (`$0660`, 416 bytes).
+  `curl -o pila.bin "http://localhost:8080/ram.bin?start=1920&len=128"`
+  (`$0780`, 128 bytes; hasta la v2.9.2 era `$0660-$07FF`).
 
 ### Registros que más se usan al depurar
 
@@ -878,7 +890,7 @@ CPU lea (tope de 64 KB), así que no se pierde como en un cable real.
 El SPI replica `spi_master.vhd`: ~11 ciclos de CPU por byte, cola de 1 byte, `RRDY` se
 borra al leer `$C040` y los errores `ROE`/`TOE` se quedan hasta el reset. No genera IRQ.
 
-Protocolo SD completo: CMD0/8/55/41/58/17/24, formato **MicroFS** y persistencia
+Protocolo SD completo: CMD0/8/55/41/58/17/24, formato **FAT16/FAT32** y persistencia
 sector a sector. El fichero de imagen se mantiene **abierto entre escrituras**
 (abrirlo y cerrarlo en cada sector bloqueaba el hilo y cortaba el audio).
 
@@ -1496,7 +1508,7 @@ listado de la tarjeta y sus acciones. Todo es **clicable con el ratón**:
 > `sd_tool.py`, otro emulador o la propia CPU).
 
 El módulo tiene **alto variable**: con la tarjeta vacía ocupa una fila de aviso
-y crece hasta mostrar **15 archivos** (el máximo de la MicroFS). La ventana
+y crece con los archivos de la tarjeta (con barra de desplazamiento si no caben). La ventana
 crece o encoge con él para que la consola de 24 filas no se recorte nunca.
 
 > **Si la ventana no cabe en la pantalla** (portátil con DPI alto, o muchos
@@ -1775,7 +1787,7 @@ solo el plano 0 hace que el color sea el 1 en vez del 3.
 Debe estar compilado con el `romapi.h` **actual** (el de
 `monitor_6502_TN-9k_16k/include/romapi.h`). Con la versión vieja,
 `rom_mfs_open()` no escribe el puntero en `$F4-$F5` y siempre responde
-"Archivo no encontrado". El `SIDPLAY.BIN` de `tarjeta.img` ya está recompilado.
+"Archivo no encontrado". El `SIDPLAY.BIN` de la carpeta `sdcard/` ya está recompilado.
 
 ---
 
@@ -1810,7 +1822,7 @@ src/
   ram_rom.h/.cpp       RAM 32 KB + ROM 16 KB + vectores
   uart.h/.cpp          UART $C020-$C023 (FIFO, entrega a ritmo serial)
   spi_sd.h/.cpp        bridge SPI $C040-$C047
-  sd_card.h/.cpp       tarjeta SD + MicroFS
+  sd_card.h/.cpp       tarjeta SD + FAT16/FAT32
   timer.h/.cpp         timer/RTC $C030-$C03F (con latch)
   sid.h/.cpp           SID sobre reSIDfp $D400-$D41F
   gpio_uart.h/.cpp     GPIO $C000-$C003 (joystick + LEDs)
@@ -1849,8 +1861,8 @@ docs/
   PUTTY-SETUP.md       configuración del terminal
   img/                 capturas
 
-rom/monitor.bin        ROM del monitor v2.9.0 (16 KB)
-tarjeta.img            imagen MicroFS de 16 MB
+rom/monitor.bin        ROM del monitor v3.0.0 (16 KB)
+tarjeta.img            imagen FAT16 de 16 MB
 
 run.sh / run.bat       lanzadores
 Makefile               compilación (detecta SDL2 y copia la DLL)
@@ -1868,7 +1880,7 @@ Makefile               compilación (detecta SDL2 y copia la DLL)
 | SPI | `../fpga-6502-16k/src/spi_wrapper.vhd` |
 | Vídeo | `../fpga-6502-16k/src/hdmi/*.vhd` |
 | Source del monitor | `../monitor_6502_TN-9k_16k/` |
-| MicroFS | `../microfs-6502-cc65/` |
+| Sistema de archivos (FAT) | `../monitor_6502_TN-9k_16k/src/fat.s` |
 | Driver SD | `../sdcard-spi-6502-cc65/` |
 | SID player | `../Sidplayer_4mon/` |
 | Núcleo reSIDfp | `../svn-mirror/vice` |

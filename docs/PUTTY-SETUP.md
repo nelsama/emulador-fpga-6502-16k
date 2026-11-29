@@ -89,12 +89,12 @@ En PuTTY, al conectar:
 ```
 Tang Nano 9K - 6502 @ 3.375 MHz
 
---- Monitor 6502 v2.9.0 ---
+--- Monitor 6502 v3.0.0 ---
 H=ayuda, SD=SD Card, Q=reset
 Inicializando SD Card...
   SD OK, tipo: HD
-Montando MicroFS...
-  FS montado OK
+Montando FAT...
+  FAT16 montado OK
 
 >
 ```
@@ -105,7 +105,7 @@ Teclea `LS` + Enter:
 >LS
 Archivos:
   (vacio)
-Total: 0/15 archivos
+Total: 0/16 archivos
 
 >
 ```

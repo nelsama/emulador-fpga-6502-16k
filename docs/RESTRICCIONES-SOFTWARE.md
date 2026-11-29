@@ -48,7 +48,7 @@ CPU, y `Q` es un comando que atiende el **monitor**, no el sistema.
 ## 2. Los comandos al monitor llevan su tiempo
 
 **Restricción.** Tras un reset, el monitor tarda en inicializar la SD y montar
-MicroFS (~0,3 s), y un `LOAD` de un binario de 14 KB tarda otros tantos en
+el FAT (~0,3 s), y un `LOAD` de un binario de 14 KB tarda otros tantos en
 leerse por SPI.
 
 **Qué se ve.** Si mandas `LOAD JUEGO.BIN 0800` y `R 0800` en el mismo instante,
@@ -89,13 +89,14 @@ normales; el SID player va en `2700`). Si no la conoces, no la adivines.
 
 ---
 
-## 5. Los nombres de archivo tienen 11 caracteres como máximo
+## 5. Los nombres de archivo son 8.3
 
-**Restricción.** MicroFS guarda 11 caracteres en total, punto incluido
-(8 de base + 3 de extensión como mucho).
+**Restricción.** El FAT del monitor solo usa nombres 8.3 (8 de base + 3 de
+extensión) del directorio raíz. Un 8+3 completo se lista sin punto
+(`ABCDEFGHBIN`) para que quepa en los 11 caracteres de la ROM API.
 
 **Qué se ve.** Un archivo añadido como `river_raid_deluxe.bin` aparece en la SD
-como `RIVER_RA.BI`, y el `LOAD` con el nombre largo no lo encuentra.
+como `RIVER_RA.BIN`, y el `LOAD` con el nombre largo no lo encuentra.
 
 **Qué hacer.** Usar el nombre **tal y como aparece en `ls`** (el recorte lo hace
 el emulador; el monitor solo conoce el corto).
