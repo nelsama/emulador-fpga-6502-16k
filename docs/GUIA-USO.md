@@ -694,7 +694,7 @@ las imágenes nuevas en FAT16, y el monitor ofrece formatear una que no tenga FA
 posteriores no las leen. `convert` las pasa a FAT con todos sus archivos y guarda
 la original como `tarjeta.img.microfs`. Al abrir una, el emulador avisa.
 
-**Carpetas (monitor v3.1.0):** en el terminal del monitor, `CD`, `MKDIR` y
+**Carpetas (monitor v3.1.0 y posteriores):** en el terminal del monitor, `CD`, `MKDIR` y
 `RMDIR` manejan carpetas (`CD /JUEGOS`, `CD ..`), y `LOAD`, `SAVE`, `DEL` y `LS`
 trabajan en la carpeta actual, que sale en el prompt (`/JUEGOS>`). En cambio, la
 ventana del emulador (`+ Añadir`, borrar, renombrar), el servidor de
@@ -705,8 +705,8 @@ añaden al raíz y se copian con el monitor (`LOAD` en el raíz, `CD` y `SAVE`),
 se prepara la tarjeta en el PC.
 
 **Nombres:** 8.3, con archivos de hasta **65535
-bytes**. `LS` del monitor muestra los **16 primeros**; los demás se cargan con
-`LOAD` igual. Un nombre 8+3 completo se lista sin punto para que quepa en los 11
+bytes**. `LS` del monitor (v3.2.0) los muestra todos; hasta la v3.1.0 solo los
+**16 primeros**, aunque los demás se cargaban con `LOAD` igual. Un nombre 8+3 completo se lista sin punto para que quepa en los 11
 caracteres de la ROM API: `ABCDEFGH.BIN` sale como `ABCDEFGHBIN`, y los dos
 nombres valen para `LOAD`.
 
@@ -741,7 +741,7 @@ nombres valen para `LOAD`.
 
 Detalle completo en `../fpga-6502-16k/docs/07-MANUAL-PROGRAMACION.md`.
 
-### Cómo reparte la RAM el monitor (v3.1.0)
+### Cómo reparte la RAM el monitor (v3.2.0)
 
 | Rango | Uso |
 |---|---|
@@ -1871,7 +1871,7 @@ docs/
   PUTTY-SETUP.md       configuración del terminal
   img/                 capturas
 
-rom/monitor.bin        ROM del monitor v3.1.0 (16 KB)
+rom/monitor.bin        ROM del monitor v3.2.0 (16 KB)
 tarjeta.img            imagen FAT16 de 16 MB
 
 run.sh / run.bat       lanzadores

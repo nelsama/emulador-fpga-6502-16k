@@ -44,9 +44,9 @@ Y abre en el navegador **<http://localhost:8080>** para ver el vídeo en vivo.
 | Componente | Estado | Notas |
 |---|---|---|
 | CPU 6502 | ✅ | 151 opcodes, ciclos reales por instrucción |
-| RAM 32 KB + ROM 16 KB | ✅ | monitor v3.1.0, vectores mapeados |
+| RAM 32 KB + ROM 16 KB | ✅ | monitor v3.2.0, vectores mapeados |
 | UART | ✅ | fiel a `uart.vhd`, entrega a ritmo serial |
-| SD / SPI | ✅ | protocolo SD completo, FAT16/FAT32 con carpetas (como el monitor v3.1.0) |
+| SD / SPI | ✅ | protocolo SD completo, FAT16/FAT32 con carpetas (como el monitor v3.2.0) |
 | Timer / RTC | ✅ | contadores con latch, 6.75 MHz |
 | SID 6581 | ✅ | **reSIDfp** (VICE), reloj 27 MHz/28 |
 | Core de Vídeo | ✅ | tiles, sprites, scroll por bandas, paletas |
@@ -227,7 +227,7 @@ src/
 third_party/residfp/   núcleo SID de VICE (GPL v2+)
 tools/                 gen_font, gen_font_cp437, test_terminal, extract_rom,
                        sd_tool, diag_rx, crear_sd.sh, emu_agent.py
-rom/monitor.bin        ROM del monitor v3.1.0
+rom/monitor.bin        ROM del monitor v3.2.0
 sdcard/                contenido de la SD (la imagen se regenera con tools/crear_sd.sh)
 run.sh / run.bat             lanzadores (sin depuracion)
 run_debug.sh / run_debug.bat  lanzadores con depuracion HTTP

@@ -31,7 +31,7 @@ import sys
 
 SECTOR = 512
 MAX_SIZE = 0xFFFF   # el monitor maneja archivos de 16 bits
-MONITOR_LS = 16     # LS del monitor muestra los 16 primeros
+MONITOR_LS = 16     # mfs_list (y LS hasta el monitor v3.1.0) da los 16 primeros
 DATE = (46 << 9) | (1 << 5) | 1  # 2026-01-01
 
 
@@ -312,7 +312,7 @@ def cmd_list(path):
     if not files:
         print('  (vacio)')
     for k, (o, e) in enumerate(files):
-        mark = '' if k < MONITOR_LS else '   (no sale en LS del monitor)'
+        mark = '' if k < MONITOR_LS else '   (fuera de mfs_list; LS lo muestra desde v3.2.0)'
         print('  %-12s %6d bytes%s' % (visible(e), fs.size(e), mark))
     print('Libre: %d bytes' % (len(fs.free_clusters()) * fs.spc * SECTOR))
     return 0
