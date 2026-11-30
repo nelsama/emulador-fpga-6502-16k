@@ -744,7 +744,7 @@ nombres valen para `LOAD`.
 
 Detalle completo en `../fpga-6502-16k/docs/07-MANUAL-PROGRAMACION.md`.
 
-### Cómo reparte la RAM el monitor (v3.2.2)
+### Cómo reparte la RAM el monitor (v3.2.3)
 
 | Rango | Uso |
 |---|---|
@@ -1879,7 +1879,7 @@ docs/
   PUTTY-SETUP.md       configuración del terminal
   img/                 capturas
 
-rom/monitor.bin        ROM del monitor v3.2.2 (16 KB)
+rom/monitor.bin        ROM del monitor v3.2.3 (16 KB)
 tarjeta.img            imagen FAT16 de 16 MB
 
 run.sh / run.bat       lanzadores
