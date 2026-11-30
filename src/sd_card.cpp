@@ -133,6 +133,13 @@ static void put32(uint8_t* p, uint32_t v) {
 }
 
 void SdCardImpl::format(uint32_t size_mb) {
+  // Minimo 4 MB: la particion empieza en el sector 2048 (1 MB) y una FAT16
+  // necesita al menos 4085 clusters (el monitor no acepta FAT12). Con menos,
+  // la particion quedaria fuera de la imagen.
+  if (size_mb < 4) {
+    std::fprintf(stderr, "SD: %u MB es poco para FAT16; se crea de 4 MB\n", size_mb);
+    size_mb = 4;
+  }
   sectors_ = size_mb * 1024 * 2; // 512 B por sector
   img_.assign((size_t)sectors_ * 512, 0);
   mounted_ = true;

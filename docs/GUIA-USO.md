@@ -681,7 +681,7 @@ python tools/sd_tool.py list    tarjeta.img                     # listar
 python tools/sd_tool.py inject  tarjeta.img juego.bin JUEGO.BIN # añadir
 python tools/sd_tool.py extract tarjeta.img JUEGO.BIN salida.bin
 python tools/sd_tool.py delete  tarjeta.img JUEGO.BIN
-python tools/sd_tool.py format  tarjeta.img                     # FAT16 de 16 MB
+python tools/sd_tool.py format  tarjeta.img [MB]                # FAT16 (16 MB; minimo 4)
 python tools/sd_tool.py info    tarjeta.img
 python tools/sd_tool.py convert tarjeta.img                     # MicroFS -> FAT
 ```
@@ -689,6 +689,9 @@ python tools/sd_tool.py convert tarjeta.img                     # MicroFS -> FAT
 **Formato (monitor v3.0.0 y posteriores):** la tarjeta es **FAT16 o FAT32**, como en un PC: un
 MBR con la partición en el sector 2048 (o la FAT sola, sin MBR). El emulador crea
 las imágenes nuevas en FAT16, y el monitor ofrece formatear una que no tenga FAT.
+Una imagen nueva mide **como mínimo 4 MB** (el emulador y `sd_tool.py format`
+suben a 4 un tamaño menor): la partición empieza en el primer MB y una FAT16
+necesita al menos 4085 clusters, porque el monitor no acepta FAT12.
 
 **Imágenes MicroFS** (monitor v2.9.x y anteriores): el monitor v3.0.0 y los
 posteriores no las leen. `convert` las pasa a FAT con todos sus archivos y guarda
@@ -741,7 +744,7 @@ nombres valen para `LOAD`.
 
 Detalle completo en `../fpga-6502-16k/docs/07-MANUAL-PROGRAMACION.md`.
 
-### Cómo reparte la RAM el monitor (v3.2.1)
+### Cómo reparte la RAM el monitor (v3.2.2)
 
 | Rango | Uso |
 |---|---|
@@ -808,6 +811,11 @@ El SID player usa `$D41D-$D41F` para mover los 6 LEDs.
 Áreas de VRAM: `$00` tilemap, `$40` atributos, `$80` patrón fondo plano 0,
 `$A0` patrón fondo plano 1, `$C0` OAM, `$C8` patrón sprite plano 0,
 `$E8` patrón sprite plano 1.
+
+**Patrones de sprite: 128** (índices 0-127, como el core desde fpga-6502-16k
+`e4c959b`; antes 64). La dirección es `patron*8 + fila` (0-1023): los bits 9-8 van
+en los bits 1-0 de `$D801` (`$C8`-`$CB` plano 0, `$E8`-`$EB` plano 1). El campo
+`TILE` del OAM usa 7 bits: `TILE` 128-255 equivale a `TILE` - 128.
 
 **GPIO (`$C000-$C005`)**
 
@@ -1871,7 +1879,7 @@ docs/
   PUTTY-SETUP.md       configuración del terminal
   img/                 capturas
 
-rom/monitor.bin        ROM del monitor v3.2.1 (16 KB)
+rom/monitor.bin        ROM del monitor v3.2.2 (16 KB)
 tarjeta.img            imagen FAT16 de 16 MB
 
 run.sh / run.bat       lanzadores

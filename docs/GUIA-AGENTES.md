@@ -507,9 +507,20 @@ dibujo: con `UTF-8` se ve lo mismo que en un PuTTY en UTF-8. Ver
 ## 8. Pruebas sin abrir la ventana
 
 ```bash
-make test                       # intérprete de terminal (17 casos)
+make test                       # todas las pruebas (para en la primera que falla)
 ./test_terminal.exe ROM.bin     # además interpreta un binario
 ```
 
+| Prueba | Qué cubre |
+|---|---|
+| `test_terminal` | intérprete ANSI/CP437 de la consola |
+| `test_gpio_flag` | GPIO y el flag de autoarranque `$C004`/`$C005` |
+| `test_video` | core de vídeo: paletas, patrones de demo, **128 patrones de sprite**, SOLID_HIT, scroll, bandas, line buffer |
+| `test_sd_nombre` | recorte de nombres a 8.3 al añadir archivos |
+| `test_tcp_puerto` | puerto TCP ocupado |
+| `test_run` | nombres para `POST /run` |
+| `test_perif` | CPU, RAM de 32 KB, SD (FAT, tarjeta llena, SDHC), timer, UART... |
+
 Útil para comprobar cambios en el emulador sin lanzar la ventana ni el
-emulador completo.
+emulador completo. El enlace de `emulador.exe` falla si el emulador está
+abierto; las pruebas no lo necesitan.

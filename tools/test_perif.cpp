@@ -164,19 +164,28 @@ static void test_sd() {
           "sd: rechaza mas de 65535 bytes");
     check(sd.agregar_archivo("A.BIN", std::vector<uint8_t>(3000, 1), &err), "sd: agrega");
     const uint32_t libre = sd.espacio_libre();
-    check(sd.agregar_archivo("A.BIN", std::vector<uint8_t>(2500, 2), &err), "sd: sustituye");
+    // 2900 bytes ocupan los mismos clusters que 3000 (open(img, 1) crea el
+    // minimo, una FAT16 de 4 MB con clusters de 512 bytes).
+    check(sd.agregar_archivo("A.BIN", std::vector<uint8_t>(2900, 2), &err), "sd: sustituye");
     check(sd.espacio_libre() == libre, "sd: sustituir reutiliza el sitio");
-    // Llenar la tarjeta (14 x 128 sectores) y comprobar que un fallo no borra el original.
+    // Llenar la tarjeta y comprobar que un fallo no borra el original.
     char nombre[16];
-    for (int i = 0; i < 20; i++) {
-      std::snprintf(nombre, sizeof nombre, "F%d.BIN", i);
-      sd.agregar_archivo(nombre, std::vector<uint8_t>(65535), &err);
+    int n = 0;
+    for (; n < 200; n++) {
+      std::snprintf(nombre, sizeof nombre, "F%d.BIN", n);
+      if (!sd.agregar_archivo(nombre, std::vector<uint8_t>(65535), &err)) break;
     }
-    sd.borrar_archivo("F0.BIN"); // borrar no libera sectores: gasta otros 128
-    sd.agregar_archivo("F0.BIN", std::vector<uint8_t>(65535), &err);
+    check(n > 0 && n < 200, "sd: la tarjeta se llena");
+    for (int i = 0; i < 200; i++) {            // y el hueco que queda
+      std::snprintf(nombre, sizeof nombre, "R%d.BIN", i);
+      if (!sd.agregar_archivo(nombre, std::vector<uint8_t>(512), &err)) break;
+    }
+    sd.borrar_archivo("F0.BIN"); // FAT: borrar libera los clusters
+    check(sd.agregar_archivo("F0.BIN", std::vector<uint8_t>(65535), &err),
+          "sd: borrar libera sitio");
     check(!sd.agregar_archivo("A.BIN", std::vector<uint8_t>(65535), &err), "sd: no cabe");
     std::vector<uint8_t> d;
-    check(sd.leer_archivo("A.BIN", &d) && d.size() == 2500 && d[0] == 2,
+    check(sd.leer_archivo("A.BIN", &d) && d.size() == 2900 && d[0] == 2,
           "sd: si no cabe, el archivo anterior sigue");
     // OCR: CCS depende de HCS.
     auto cmd = [&](uint8_t n, uint32_t arg) {

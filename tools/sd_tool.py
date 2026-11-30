@@ -355,6 +355,10 @@ def cmd_delete(path, name):
 
 
 def cmd_format(path, size_mb=16):
+    if size_mb < 4:
+        # La particion empieza en 1 MB y una FAT16 necesita 4085 clusters.
+        print('AVISO: %d MB es poco para FAT16; se crea de 4 MB' % size_mb)
+        size_mb = 4
     if os.path.exists(path):
         print('AVISO: sobrescribiendo %s' % path)
     with open(path, 'wb') as f:

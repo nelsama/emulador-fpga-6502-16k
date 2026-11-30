@@ -60,12 +60,12 @@ static void test_patrones_demo() {
   check(sp[0 * 16 + 0] == 0x3C, "patrones: patrón 0 es la cara");
   check(sp[1 * 16 + 0] == 0x18, "patrones: patrón 1 es el rombo");
   check(sp[2 * 16 + 0] == 0x81, "patrones: patrón 2 es la X");
-  // Los patrones 3..63 deben estar libres (a cero) tras el arranque.
+  // Los patrones 3..127 deben estar libres (a cero) tras el arranque.
   bool libres = true;
-  for (int patron = 3; patron < 64; patron++)
+  for (int patron = 3; patron < 128; patron++)
     for (int i = 0; i < 16; i++)
       if (sp[patron * 16 + i] != 0) libres = false;
-  check(libres, "patrones: 3..63 libres al arrancar");
+  check(libres, "patrones: 3..127 libres al arrancar");
 
   // Los tiles de FONDO 0..7 también traen arte de demo (fase 2): no arrancan
   // a cero. Se comprueba que hay tinta y que son 8 distintos.
@@ -662,6 +662,48 @@ static void test_font_color() {
   check(v.font_color() == 3, "font_color: solo cuenta los 2 bits bajos");
 }
 
+// Banco de 128 patrones de sprite (fpga-6502-16k e4c959b): dir = patron*8 +
+// fila llega a 1023, con los bits 9:8 en los bits 1:0 de $D801 (el bit 2 no se
+// usa), y el campo TILE del OAM es de 7 bits (el bit 7 se ignora).
+static void test_128_patrones() {
+  Video v;
+  bool resp = false;
+  std::vector<uint32_t> frame((size_t)Video::W * Video::H, 0);
+  auto escribir = [&](int patron, int fila, int plano, uint8_t extra, uint8_t dato) {
+    const int d = patron * 8 + fila;
+    v.write(0xD800, (uint8_t)(d & 0xFF), resp);
+    v.write(0xD801, (uint8_t)(0xC8 | (plano ? 0x20 : 0x00) | ((d >> 8) & 0x03) | extra), resp);
+    v.write(0xD802, dato, resp);
+  };
+  for (int f = 0; f < 8; f++) {
+    escribir(100, f, 0, 0, 0xFF);
+    escribir(100, f, 1, 0, 0xFF);
+  }
+  const auto& sp = v.sprite_patterns();
+  check(sp[100 * 16] == 0xFF && sp[100 * 16 + 1] == 0xFF, "128: patrón 100 escrito");
+  bool p36 = true;
+  for (int i = 0; i < 16; i++)
+    if (sp[36 * 16 + i] != 0) p36 = false;
+  check(p36, "128: el patrón 100 no pisa el 36 (ya no se pliega a 64)");
+  escribir(101, 0, 0, 0x04, 0x5A);
+  escribir(101, 0, 1, 0x04, 0x00);
+  check(sp[101 * 16] == 0x5A, "128: el bit 2 de $D801 se ignora");
+
+  limpiar_atributos(v);
+  limpiar_oam(v);
+  poner_sprite(v, 0, 0, 0, 100, 0x00, 0x00);
+  v.render(frame.data());
+  const uint32_t con100 = frame[0];
+  poner_sprite(v, 0, 0, 0, 36, 0x00, 0x00);
+  v.render(frame.data());
+  const uint32_t con36 = frame[0];
+  poner_sprite(v, 0, 0, 0, 228, 0x00, 0x00);
+  v.render(frame.data());
+  const uint32_t con228 = frame[0];
+  check(con100 != con36, "128: TILE 100 se dibuja con su patrón");
+  check(con228 == con100, "128: TILE 228 (bit 7) es el patrón 100");
+}
+
 int main() {
   std::printf("test_video: Core de Video\n");
   test_paleta_satura();
@@ -676,6 +718,7 @@ int main() {
   test_casos_manual();
   test_bandas();
   test_font_color();
+  test_128_patrones();
   if (fallos) {
     std::printf("test_video: %d FALLOS\n", fallos);
     return 1;

@@ -93,7 +93,7 @@ void Video::load_sprite_pattern(int patron, const uint8_t* p0, const uint8_t* p1
 //
 // En hardware esos patrones NO arrancan vacios: el arranque los escribe con las
 // formas de demo y, tras un setup ($D816), los deja a cero. No estan reservados
-// (ver docs del core, 07-MANUAL-PROGRAMACION.md §6.0): los 64 son utilizables,
+// (ver docs del core, 07-MANUAL-PROGRAMACION.md §6.0): los 128 son utilizables,
 // pero un programa que use el 0..2 debe ESCRIBIRLOS en vez de asumir que estan
 // vacios, o verá la cara en la placa.
 void Video::load_demo_sprite_patterns() {
@@ -421,8 +421,11 @@ void Video::write_vram(uint8_t lo, uint8_t hi, uint8_t data) {
       if (bit3 == 0) { // OAM (32 sprites × 5 bytes)
         // Solo cuentan los 8 bits bajos ($C0-$C7 equivalen); >= 160 se ignora.
         if (lo < 160) oam_[lo] = data;
-      } else { // patrón de sprite (plano 0/1), d = patron*8 + fila
-        if (d < 512) {
+      } else { // patrón de sprite (plano 0/1), d = patron*8 + fila (0..1023)
+        // El banco tiene 1024 palabras (10 bits: bit 9 en el bit 1 de $D801);
+        // el bit 2 de $D801 no se usa, asi que d se pliega sobre 0..1023.
+        d &= 0x3FF;
+        {
           uint16_t patron = d / 8;
           uint16_t fila = d % 8;
           uint16_t idx = patron * 16 + fila * 2 + pat_hi;
@@ -499,7 +502,7 @@ int Video::evaluar_linea(int py, Entrada* lb) const {
     if (dy < 0 || dy >= (s2x ? 16 : 8)) continue;
     int fila = s2x ? dy >> 1 : dy;
     if (flags & 0x80) fila = 7 - fila; // FLIP_Y
-    const int w = (o[2] & 0x3F) * 16 + fila * 2;
+    const int w = (o[2] & 0x7F) * 16 + fila * 2;  // TILE de 7 bits (0..127)
     lb[n++] = Entrada{o[0] | ((flags & 0x04) << 6), s2x, (flags & 0x40) != 0,
                       (flags & 0x20) != 0, (uint8_t)(flags & 0x03), sppat_[w],
                       sppat_[w + 1]};

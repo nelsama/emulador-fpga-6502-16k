@@ -79,7 +79,7 @@ public:
   // Solo para verificar el estado inicial frente al RTL
   // (pruebas y depuracion).
   const std::array<uint8_t, 256 * 8 * 2>& bg_patterns()    const { return fgpat_; }
-  const std::array<uint8_t, 64 * 8 * 2>&  sprite_patterns() const { return sppat_; }
+  const std::array<uint8_t, 128 * 8 * 2>&  sprite_patterns() const { return sppat_; }
   const std::array<uint16_t, 32>&         palette()        const { return pal_; }
   uint8_t palette_ptr() const { return pal_ptr_; }
   // Color del trazo de la fuente ($D818): 0 = invisible, 1, 2, 3 = blanco.
@@ -145,8 +145,8 @@ private:
   // Patrones de fondo: 256 tiles × 8 filas × 2 planos
   std::array<uint8_t, 256 * 8 * 2> fgpat_{};
   std::array<uint8_t, 160> oam_{};      // 32 sprites × 5 bytes
-  // Patrones de sprite: 64 × 8 filas × 2 planos
-  std::array<uint8_t, 64 * 8 * 2> sppat_{};
+  // Patrones de sprite: 128 × 8 filas × 2 planos (banco de 1024 palabras)
+  std::array<uint8_t, 128 * 8 * 2> sppat_{};
 
   // Paletas: 32 entradas × 12 bits (RGB444)
   std::array<uint16_t, 32> pal_{};

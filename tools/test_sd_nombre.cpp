@@ -1,6 +1,6 @@
 // Prueba del recorte de nombres a 8.3 al añadir un archivo a la SD.
 //
-// El nombre de la tarjeta MicroFS es 8.3. Antes, un archivo con nombre más largo
+// Los nombres de la tarjeta FAT son 8.3. Antes, un archivo con nombre más largo
 // se RECHAZABA entero ("nombre no valido"), así que al añadir desde la ventana un
 // .bin con nombre de Windows largo no se cargaba nada. Ahora se recorta.
 #include <cstdio>
@@ -48,10 +48,10 @@ int main() {
   }
 
   caso(sd, "PACMAN.BIN", "PACMAN.BIN");            // cabe: igual
-  caso(sd, "RIVERRIVER.BIN", "RIVERRIV.BI");      // base de 10 -> 8
-  caso(sd, "MUYLARGO.NOMBREBIN", "MUYLARGO.NO");  // extensión de 9 -> 3
+  caso(sd, "RIVERRIVER.BIN", "RIVERRIVBIN");      // base de 10 -> 8 (8+3 se lista sin punto)
+  caso(sd, "MUYLARGO.NOMBREBIN", "MUYLARGONOM");  // extensión de 9 -> 3
   caso(sd, "corto.bin", "CORTO.BIN");              // pasa a mayúsculas
-  caso(sd, "sin_extension_larga", "SIN_EXTE");     // sin extensión, base larga
+  caso(sd, "sin_extension_larga", "SIN_EXTENSI");  // sin punto: sigue en la extensión
   caso(sd, "A.B", "A.B");
   caso(sd, "", nullptr);                           // vacío: se rechaza
   caso(sd, ".BIN", nullptr);                       // sin base: se rechaza

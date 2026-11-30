@@ -36,10 +36,11 @@ int main() {
   comprobar("nombre que cabe: se usa tal cual",
             sd.resolver_nombre("TETRIS.BIN") == "TETRIS.BIN");
 
-  // Nombre realmente largo (base de 10): el monitor solo conoce el 8.3.
+  // Nombre realmente largo (base de 13): el monitor solo conoce el 8.3, y un
+  // 8+3 completo lo lista sin punto (como la ROM API).
   sd.agregar_archivo("MUYLARGUISIMO.BIN", std::vector<uint8_t>(100, 0x42), &err);
   comprobar("nombre largo: se resuelve al 8.3",
-            sd.resolver_nombre("MUYLARGUISIMO.BIN") == "MUYLARGU.BI");
+            sd.resolver_nombre("MUYLARGUISIMO.BIN") == "MUYLARGUBIN");  // 8+3 sin punto
 
   // Lo importante del arreglo: el nombre no invade el sector inicial (+12) ni
   // el tamaño (+14) de la entrada. Antes, un nombre de 12 caracteres escribía
