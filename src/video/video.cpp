@@ -93,7 +93,7 @@ void Video::load_sprite_pattern(int patron, const uint8_t* p0, const uint8_t* p1
 //
 // En hardware esos patrones NO arrancan vacios: el arranque los escribe con las
 // formas de demo y, tras un setup ($D816), los deja a cero. No estan reservados
-// (ver docs del core, 07-MANUAL-PROGRAMACION.md §6.0): los 128 son utilizables,
+// (ver docs del core, 07-MANUAL-PROGRAMACION.md §6.0): los 256 son utilizables,
 // pero un programa que use el 0..2 debe ESCRIBIRLOS en vez de asumir que estan
 // vacios, o verá la cara en la placa.
 void Video::load_demo_sprite_patterns() {
@@ -389,6 +389,7 @@ void Video::write_vram(uint8_t lo, uint8_t hi, uint8_t data) {
 
   uint8_t area = (hi >> 6) & 0x03;
   uint8_t pat_hi = (hi >> 5) & 0x01;
+  uint8_t banco = (hi >> 4) & 0x01;  // área 10: banco de tiles ($90/$B0 = 256-511)
   uint8_t bit3 = (hi >> 3) & 0x01;
   uint8_t dir_hi = hi & 0x07;
   uint16_t d = lo | ((uint16_t)dir_hi << 8);
@@ -400,9 +401,9 @@ void Video::write_vram(uint8_t lo, uint8_t hi, uint8_t data) {
     case 1: // atributos 0..2047
       if (d < 2048) attrib_[d] = data;
       break;
-    case 2: { // patrón de fondo (plano 0/1), d = tile*8 + fila
+    case 2: { // patrón de fondo (plano 0/1), d = tile*8 + fila dentro del banco
       if (d < 2048) {
-        uint16_t tile = d / 8;
+        uint16_t tile = (uint16_t)(banco * 256 + d / 8);   // 0..511
         uint16_t fila = d % 8;
         uint16_t idx = tile * 16 + fila * 2 + pat_hi;
         if (idx < fgpat_.size()) {
@@ -421,10 +422,9 @@ void Video::write_vram(uint8_t lo, uint8_t hi, uint8_t data) {
       if (bit3 == 0) { // OAM (32 sprites × 5 bytes)
         // Solo cuentan los 8 bits bajos ($C0-$C7 equivalen); >= 160 se ignora.
         if (lo < 160) oam_[lo] = data;
-      } else { // patrón de sprite (plano 0/1), d = patron*8 + fila (0..1023)
-        // El banco tiene 1024 palabras (10 bits: bit 9 en el bit 1 de $D801);
-        // el bit 2 de $D801 no se usa, asi que d se pliega sobre 0..1023.
-        d &= 0x3FF;
+      } else { // patrón de sprite (plano 0/1), d = patron*8 + fila (0..2047)
+        // El banco tiene 2048 palabras (256 patrones): los 11 bits de d se usan
+        // enteros (bits 10:8 en los bits 2:0 de $D801).
         {
           uint16_t patron = d / 8;
           uint16_t fila = d % 8;
@@ -504,7 +504,7 @@ int Video::evaluar_linea(int py, Entrada* lb) const {
     if (dy < 0 || dy >= (s2x ? 16 : 8)) continue;
     int fila = s2x ? dy >> 1 : dy;
     if (flags & 0x80) fila = 7 - fila; // FLIP_Y
-    const int w = (o[2] & 0x7F) * 16 + fila * 2;  // TILE de 7 bits (0..127)
+    const int w = o[2] * 16 + fila * 2;  // TILE de 8 bits (0..255)
     lb[n++] = Entrada{o[0] | ((flags & 0x04) << 6), s2x, (flags & 0x40) != 0,
                       (flags & 0x20) != 0,
                       // paleta 0-7: FLAGS bits 1:0 y bit 3 (el bit 2 es X8)
@@ -554,7 +554,8 @@ void Video::render(uint32_t* out) {
       // FLIP_Y (bit 6) invierte la fila del patrón y FLIP_X (bit 5) el píxel
       // dentro de la fila (video_core.vhd: row_f y bitidx_f).
       const int fila = (at & 0x40) ? 7 - (wy & 7) : (wy & 7);
-      const int word = tilemap_[cell] * 16 + fila * 2;
+      // BANK1 (bit 3 del atributo): noveno bit del tile, tiles 256-511.
+      const int word = (((at & 0x08) ? 256 : 0) + tilemap_[cell]) * 16 + fila * 2;
       const int bit = (at & 0x20) ? (wx & 7) : 7 - (wx & 7);
       const uint8_t bc = (uint8_t)((((fgpat_[word + 1] >> bit) & 1) << 1) |
                                    ((fgpat_[word] >> bit) & 1));

@@ -799,7 +799,7 @@ El SID player usa `$D41D-$D41F` para mover los 6 LEDs.
 | Dir | Uso |
 |---|---|
 | `$D800` | dirección baja de VRAM |
-| `$D801` | `area<<6 \| dir[10:8]` (+ bit 5 = plano 1 en patrones) |
+| `$D801` | `area<<6 \| dir[10:8]` (+ bit 5 = plano 1 en patrones, + bit 4 = banco de tiles en el área de fondo) |
 | `$D802` | dato; **escribirlo dispara** la escritura |
 | `$D803` | STATUS (R): bit7 VBLANK, bit6 OVERFLOW, bit5 SOLID_HIT, bit4 VIDEO_READY |
 | `$D804-$D807` | scroll X/Y (bajo y alto) |
@@ -809,13 +809,19 @@ El SID player usa `$D41D-$D41F` para mover los 6 LEDs.
 | `$D818` | color del trazo de la fuente (2 bits): 0 invisible, 1, 2, 3 = blanco |
 
 Áreas de VRAM: `$00` tilemap, `$40` atributos, `$80` patrón fondo plano 0,
-`$A0` patrón fondo plano 1, `$C0` OAM, `$C8` patrón sprite plano 0,
-`$E8` patrón sprite plano 1.
+`$A0` patrón fondo plano 1 (`$90`/`$B0`: los mismos, en el banco 1), `$C0` OAM,
+`$C8` patrón sprite plano 0, `$E8` patrón sprite plano 1.
 
-**Patrones de sprite: 128** (índices 0-127, como el core desde fpga-6502-16k
-`e4c959b`; antes 64). La dirección es `patron*8 + fila` (0-1023): los bits 9-8 van
-en los bits 1-0 de `$D801` (`$C8`-`$CB` plano 0, `$E8`-`$EB` plano 1). El campo
-`TILE` del OAM usa 7 bits: `TILE` 128-255 equivale a `TILE` - 128.
+**Tiles de fondo: 512**, en dos bancos de 256 (core de fpga-6502-16k con 512 tiles).
+El tilemap guarda los 8 bits bajos del tile y el **bit 3 del atributo** (`BANK1`)
+dice si es del banco 1 (tiles 256-511). Al escribir patrones, el bit 4 de `$D801`
+elige el banco: `$80`/`$A0` banco 0, `$90`/`$B0` banco 1. La fuente está en el
+banco 0 y el setup (`$D816`) no toca el banco 1.
+
+**Patrones de sprite: 256** (índices 0-255; antes 128 y, antes aún, 64). La
+dirección es `patron*8 + fila` (0-2047): los bits 10-8 van en los bits 2-0 de
+`$D801` (`$C8`-`$CF` plano 0, `$E8`-`$EF` plano 1). El campo `TILE` del OAM usa
+los 8 bits.
 
 **Core de 8+8 paletas** (fpga-6502-16k `c1a4b00`, monitor v3.3.0):
 
@@ -824,13 +830,15 @@ en los bits 1-0 de `$D801` (`$C8`-`$CB` plano 0, `$E8`-`$EB` plano 1). El campo
   El auto-incremento satura en 63. Las paletas 4-7 arrancan como copia de las
   0-3. `BG_COLOR` sigue siendo la entrada 15 (la 47 no lo es).
 - **Paleta de sprite** en FLAGS: bits 1-0 y **bit 3** (el bit 2 es el bit 8 de X).
-- **Atributo de celda:** bits 2-0 paleta (0-7), bit 4 SÓLIDO, bit 5 **FLIP_X**,
+- **Atributo de celda:** bits 2-0 paleta (0-7), bit 3 **BANK1** (tiles 256-511),
+  bit 4 SÓLIDO, bit 5 **FLIP_X**,
   bit 6 **FLIP_Y** y bit 7 **PRIO**: los píxeles opacos de la celda tapan a
   cualquier sprite (por los transparentes se sigue viendo). Los flips no cambian
   la colisión, que es por celda.
 
 Para verlo: el ejemplo `examples/novedades` de `videocore-6502-cc65` se ve igual
-en el emulador que en la placa.
+en el emulador que en la placa. Los 512 tiles y los 256 patrones de sprite se
+prueban con `examples/bancos`.
 
 **GPIO (`$C000-$C005`)**
 

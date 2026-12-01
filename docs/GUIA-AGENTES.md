@@ -515,7 +515,7 @@ make test                       # todas las pruebas (para en la primera que fall
 |---|---|
 | `test_terminal` | intérprete ANSI/CP437 de la consola |
 | `test_gpio_flag` | GPIO y el flag de autoarranque `$C004`/`$C005` |
-| `test_video` | core de vídeo: paletas (8+8, `PAL_PTR` de 6 bits), patrones de demo, **128 patrones de sprite**, flips y PRIO de celda, SOLID_HIT, scroll, bandas, line buffer |
+| `test_video` | core de vídeo: paletas (8+8, `PAL_PTR` de 6 bits), patrones de demo, **512 tiles (banco de tiles) y 256 patrones de sprite**, flips y PRIO de celda, SOLID_HIT, scroll, bandas, line buffer |
 | `test_sd_nombre` | recorte de nombres a 8.3 al añadir archivos |
 | `test_tcp_puerto` | puerto TCP ocupado |
 | `test_run` | nombres para `POST /run` |

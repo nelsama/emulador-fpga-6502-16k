@@ -78,8 +78,9 @@ public:
   const std::array<uint8_t, 160>&   oam()      const { return oam_; }
   // Solo para verificar el estado inicial frente al RTL
   // (pruebas y depuracion).
-  const std::array<uint8_t, 256 * 8 * 2>& bg_patterns()    const { return fgpat_; }
-  const std::array<uint8_t, 128 * 8 * 2>&  sprite_patterns() const { return sppat_; }
+  // Fondo: 512 tiles (banco 1 = tiles 256-511, a partir del byte 256*16).
+  const std::array<uint8_t, 512 * 8 * 2>& bg_patterns()    const { return fgpat_; }
+  const std::array<uint8_t, 256 * 8 * 2>& sprite_patterns() const { return sppat_; }
   // 64 entradas en el orden de PAL_PTR: 0-15 fondo 0-3, 16-31 sprite 0-3,
   // 32-47 fondo 4-7, 48-63 sprite 4-7.
   const std::array<uint16_t, 64>&         palette()        const { return pal_; }
@@ -144,11 +145,12 @@ private:
   // VRAM
   std::array<uint8_t, 2048> tilemap_{}; // área 00
   std::array<uint8_t, 2048> attrib_{};  // área 01
-  // Patrones de fondo: 256 tiles × 8 filas × 2 planos
-  std::array<uint8_t, 256 * 8 * 2> fgpat_{};
+  // Patrones de fondo: 512 tiles × 8 filas × 2 planos, en dos bancos de 256
+  // (banco = bit 3 del atributo al leer, bit 4 de $D801 al escribir).
+  std::array<uint8_t, 512 * 8 * 2> fgpat_{};
   std::array<uint8_t, 160> oam_{};      // 32 sprites × 5 bytes
-  // Patrones de sprite: 128 × 8 filas × 2 planos (banco de 1024 palabras)
-  std::array<uint8_t, 128 * 8 * 2> sppat_{};
+  // Patrones de sprite: 256 × 8 filas × 2 planos (banco de 2048 palabras)
+  std::array<uint8_t, 256 * 8 * 2> sppat_{};
 
   // Paletas: 64 entradas × 12 bits (RGB444), core de 8+8 paletas. Índice =
   // PAL_PTR ($D813, 6 bits): 0-15 fondo 0-3, 16-31 sprite 0-3, 32-47 fondo

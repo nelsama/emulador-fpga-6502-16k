@@ -669,32 +669,39 @@ static void test_font_color() {
   check(v.font_color() == 3, "font_color: solo cuenta los 2 bits bajos");
 }
 
-// Banco de 128 patrones de sprite (fpga-6502-16k e4c959b): dir = patron*8 +
-// fila llega a 1023, con los bits 9:8 en los bits 1:0 de $D801 (el bit 2 no se
-// usa), y el campo TILE del OAM es de 7 bits (el bit 7 se ignora).
-static void test_128_patrones() {
+// Banco de 256 patrones de sprite (fpga-6502-16k, core de 512 tiles): dir =
+// patron*8 + fila llega a 2047, con los bits 10:8 en los bits 2:0 de $D801, y
+// el campo TILE del OAM usa los 8 bits. (Con 128 patrones el bit 2 de $D801 se
+// ignoraba y TILE 128-255 se plegaba sobre 0-127.)
+static void test_256_patrones() {
   Video v;
   bool resp = false;
   std::vector<uint32_t> frame((size_t)Video::W * Video::H, 0);
-  auto escribir = [&](int patron, int fila, int plano, uint8_t extra, uint8_t dato) {
+  auto escribir = [&](int patron, int fila, int plano, uint8_t dato) {
     const int d = patron * 8 + fila;
     v.write(0xD800, (uint8_t)(d & 0xFF), resp);
-    v.write(0xD801, (uint8_t)(0xC8 | (plano ? 0x20 : 0x00) | ((d >> 8) & 0x03) | extra), resp);
+    v.write(0xD801, (uint8_t)(0xC8 | (plano ? 0x20 : 0x00) | ((d >> 8) & 0x07)), resp);
     v.write(0xD802, dato, resp);
   };
   for (int f = 0; f < 8; f++) {
-    escribir(100, f, 0, 0, 0xFF);
-    escribir(100, f, 1, 0, 0xFF);
+    escribir(100, f, 0, 0xFF);
+    escribir(100, f, 1, 0xFF);
   }
   const auto& sp = v.sprite_patterns();
-  check(sp[100 * 16] == 0xFF && sp[100 * 16 + 1] == 0xFF, "128: patrón 100 escrito");
+  check(sp[100 * 16] == 0xFF && sp[100 * 16 + 1] == 0xFF, "256: patrón 100 escrito");
   bool p36 = true;
   for (int i = 0; i < 16; i++)
     if (sp[36 * 16 + i] != 0) p36 = false;
-  check(p36, "128: el patrón 100 no pisa el 36 (ya no se pliega a 64)");
-  escribir(101, 0, 0, 0x04, 0x5A);
-  escribir(101, 0, 1, 0x04, 0x00);
-  check(sp[101 * 16] == 0x5A, "128: el bit 2 de $D801 se ignora");
+  check(p36, "256: el patrón 100 no pisa el 36");
+  // patrón 229 = 101 + 128: usa el bit 2 de $D801 y ya no se pliega sobre el 101
+  escribir(229, 0, 0, 0x5A);
+  escribir(229, 0, 1, 0x00);
+  check(sp[229 * 16] == 0x5A, "256: patrón 229 escrito (bit 2 de $D801)");
+  check(sp[101 * 16] == 0x00, "256: el patrón 229 no pisa el 101");
+  // patrón 255, fila 7: dirección 2047 ($D801 = $CF / $EF)
+  escribir(255, 7, 0, 0x81);
+  escribir(255, 7, 1, 0x18);
+  check(sp[255 * 16 + 14] == 0x81 && sp[255 * 16 + 15] == 0x18, "256: patrón 255, fila 7");
 
   limpiar_atributos(v);
   limpiar_oam(v);
@@ -707,8 +714,59 @@ static void test_128_patrones() {
   poner_sprite(v, 0, 0, 0, 228, 0x00, 0x00);
   v.render(frame.data());
   const uint32_t con228 = frame[0];
-  check(con100 != con36, "128: TILE 100 se dibuja con su patrón");
-  check(con228 == con100, "128: TILE 228 (bit 7) es el patrón 100");
+  check(con100 != con36, "256: TILE 100 se dibuja con su patrón");
+  check(con228 != con100, "256: TILE 228 es su propio patrón (no el 100)");
+  check(con228 == con36, "256: TILE 228 (vacío) se ve como uno vacío");
+}
+
+// 512 tiles de fondo en dos bancos (fpga-6502-16k): el banco es el bit 4 de
+// $D801 al escribir ($90/$B0) y el bit 3 del atributo (BANK1) al leer.
+static void test_512_tiles() {
+  Video v;
+  bool resp = false;
+  std::vector<uint32_t> frame((size_t)Video::W * Video::H, 0);
+  auto a_rgba = [](uint16_t c) {
+    const uint32_t r = (c >> 8) & 15, g = (c >> 4) & 15, b = c & 15;
+    return 0xFF000000u | ((r * 17) << 16) | ((g * 17) << 8) | (b * 17);
+  };
+  auto patron = [&](uint8_t area0, int tile, uint8_t p0, uint8_t p1) {
+    for (int f = 0; f < 8; f++) {
+      const int d = tile * 8 + f;
+      v.write(0xD800, (uint8_t)(d & 0xFF), resp);
+      v.write(0xD801, (uint8_t)(area0 | ((d >> 8) & 0x07)), resp);          // plano 0
+      v.write(0xD802, p0, resp);
+      v.write(0xD801, (uint8_t)(area0 | 0x20 | ((d >> 8) & 0x07)), resp);   // plano 1
+      v.write(0xD802, p1, resp);
+    }
+  };
+  auto celda = [&](int c, uint8_t tile, uint8_t attr) {
+    v.write(0xD800, (uint8_t)(c & 0xFF), resp);
+    v.write(0xD801, (uint8_t)(0x00 | (c >> 8)), resp);
+    v.write(0xD802, tile, resp);
+    v.write(0xD801, (uint8_t)(0x40 | (c >> 8)), resp);
+    v.write(0xD802, attr, resp);
+  };
+  limpiar_atributos(v);
+  limpiar_oam(v);
+  patron(0x80, 0x90, 0xFF, 0x00);   // banco 0, tile $90: todo color 1
+  patron(0x90, 0x90, 0x00, 0xFF);   // banco 1, tile $90 (= 400): todo color 2
+  const auto& bg = v.bg_patterns();
+  check(bg[0x90 * 16] == 0xFF && bg[0x90 * 16 + 1] == 0x00, "512: banco 0, tile $90");
+  check(bg[(256 + 0x90) * 16] == 0x00 && bg[(256 + 0x90) * 16 + 1] == 0xFF,
+        "512: banco 1, tile $90 (no pisa el banco 0)");
+  patron(0x90, 0xFF, 0x0F, 0xF0);   // tile 511 (dirección 2047 del banco 1)
+  check(bg[511 * 16 + 14] == 0x0F && bg[511 * 16 + 15] == 0xF0, "512: tile 511");
+
+  celda(0, 0x90, 0x00);             // banco 0, paleta 0
+  celda(1, 0x90, 0x08);             // banco 1 (BANK1), paleta 0
+  v.render(frame.data());
+  check(frame[0] == a_rgba(v.palette()[1]), "512: celda del banco 0 usa su patrón");
+  check(frame[8] == a_rgba(v.palette()[2]), "512: celda BANK1 usa el patrón del banco 1");
+
+  // El setup ($D816) solo toca el banco 0: el banco 1 se conserva.
+  v.write(0xD816, 1, resp);
+  for (int i = 0; i < Video::SETUP_LINEAS; i++) v.tick_frame();
+  check(bg[(256 + 0x90) * 16 + 1] == 0xFF, "512: el setup no toca el banco 1");
 }
 
 
@@ -813,7 +871,8 @@ int main() {
   test_casos_manual();
   test_bandas();
   test_font_color();
-  test_128_patrones();
+  test_256_patrones();
+  test_512_tiles();
   test_8mas8();
   if (fallos) {
     std::printf("test_video: %d FALLOS\n", fallos);
