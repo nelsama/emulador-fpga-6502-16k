@@ -30,12 +30,13 @@
 //
 // --- Joystick Atari en el puerto 1 -----------------------------------------
 //
-// El joystick ocupa los 5 bits altos. Mapeo tal como lo espera el software
+// El joystick ocupa los 5 bits altos, más el segundo botón en el bit 2. Mapeo tal como lo espera el software
 // (ver Doc/JOYSTICK-INTEGRACION.md de Pacman), con el orden de pines de la
 // placa Tang Nano 9K: 42,41,35,40,34,33,30,29 para los bits 0..7.
 //
 //   bit  pin  señal   máscara
 //   ---  ---  -----   -------
+//    2    35  fire2   0x04   (joy_btn2, PULL_MODE=UP en la FPGA)
 //    3    40  right   0x08
 //    4    34  left    0x10
 //    5    33  down    0x20
@@ -43,7 +44,7 @@
 //    7    29  fire    0x80
 //
 // El joystick es ACTIVO EN BAJO (0 = pulsado). La salida de joy() usa ese mismo
-// formato: bit a 0 = pulsado, y en reposo vale 0xF8.
+// formato: bit a 0 = pulsado, y en reposo vale 0xFC (bits 2-7 a 1).
 class Gpio : public Device {
 public:
   bool decodes(uint16_t addr) const override;
@@ -56,8 +57,13 @@ public:
   static constexpr uint8_t JOY_DOWN  = 0x20;
   static constexpr uint8_t JOY_UP    = 0x40;
   static constexpr uint8_t JOY_FIRE  = 0x80;
-  static constexpr uint8_t JOY_MASK  = 0xF8;
-  static constexpr uint8_t JOY_IDLE  = 0xF8; // sin pulsar (activo en bajo)
+  static constexpr uint8_t JOY_FIRE2 = 0x04; // segundo botón (pin 35)
+  static constexpr uint8_t JOY_MASK  = 0xFC; // pines que mueve el joystick
+  static constexpr uint8_t JOY_IDLE  = 0xFC; // sin pulsar (activo en bajo)
+  // Bits del joystick Atari clásico (3-7). Es lo que configura como entrada
+  // cualquier joy_init(); el bit 2 sólo lo usan los juegos con dos botones,
+  // así que no se exige para decir que el joystick está inicializado.
+  static constexpr uint8_t JOY_ATARI = 0xF8;
 
   // Pulsadores de $C005.
   static constexpr uint8_t BTN_A = 0x01;
@@ -94,7 +100,7 @@ public:
   }
 
   // Simula el joystick Atari del puerto 1: `v` en el formato del puerto
-  // (0 = pulsado, bits 3-7; en reposo 0xF8). Lo llama la ventana con el teclado
+  // (0 = pulsado, bits 2-7; en reposo 0xFC). Lo llama la ventana con el teclado
   // o con un mando real de SDL.
   void set_joy(uint8_t v) { port1_ = (uint8_t)((port1_ & ~JOY_MASK) | (v & JOY_MASK)); }
 

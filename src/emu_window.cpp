@@ -164,7 +164,7 @@ const SDL_Color kAnsi[16] = {
 // sosteniendo con el mando, y el temblor de un stick en reposo borraría las
 // pulsaciones del teclado.
 struct Entrada {
-  uint8_t teclado = Gpio::JOY_IDLE; // bits 3-7; 0 = pulsado
+  uint8_t teclado = Gpio::JOY_IDLE; // bits 2-7; 0 = pulsado
   uint8_t mando = Gpio::JOY_IDLE;
 
   void set(uint8_t& fuente, uint8_t bit, bool pulsado) {
@@ -327,7 +327,8 @@ bool EmuWindow::start(int video_w, int video_h, int scale, bool terminal) {
   if (std::getenv("EMU_FULLSCREEN")) set_vista(Vista::PantallaCompleta);
   std::printf("Video: ventana %dx%d (escala %dx)%s\n", w_, h_, scale_,
               terminal_ ? " + panel lateral: LEDs y terminal UART" : "");
-  std::printf("Joystick (puerto 1): cursores o WASD para mover, Espacio/Z/Ctrl para fuego."
+  std::printf("Joystick (puerto 1): cursores o WASD para mover, Espacio/Z/Ctrl para fuego,"
+              " X/Shift para el botón 2."
               " También sirve un mando conectado al PC.\n");
   return true;
 #else
@@ -789,7 +790,7 @@ void* EmuWindow::panel_cache(int x, int y, uint8_t leds) {
   }
   if (!panel_tex_) return nullptr;
 
-  const bool modo = (port1_dir_ & 0xF8) != 0;  // algún bit del joystick de entrada
+  const bool modo = (port1_dir_ & Gpio::JOY_ATARI) != 0;  // algún bit del joystick de entrada
   const bool cambia = !cache_valida_ || leds != cache_leds_ ||
                       port1_valor_ != cache_p1v_ || port1_dir_ != cache_p1d_ ||
                       modo != cache_modo_;
@@ -860,10 +861,10 @@ void* EmuWindow::panel_cache(int x, int y, uint8_t leds) {
       struct Fila { int bit; int pin; const char* senal; };
       static const Fila filas[8] = {
           {7, 29, "fuego"}, {6, 30, "arriba"}, {5, 33, "abajo"}, {4, 34, "izq"},
-          {3, 40, "der"},   {2, 35, "--"},     {1, 41, "--"},    {0, 42, "--"},
+          {3, 40, "der"},   {2, 35, "fuego2"}, {1, 41, "--"},    {0, 42, "--"},
       };
 
-      const bool aviso = (port1_dir_ & 0xF8) != 0xF8;
+      const bool aviso = (port1_dir_ & Gpio::JOY_ATARI) != Gpio::JOY_ATARI;
       const int alto_modulo = (aviso ? 30 : 20) + 12 + 8 * FILA_P1 + 4;
       const int mx = PANEL_MARGEN;
       const int mw = panel_w_ - 2 * PANEL_MARGEN;
@@ -910,7 +911,7 @@ void* EmuWindow::panel_cache(int x, int y, uint8_t leds) {
         const bool salida = ((port1_dir_ >> f.bit) & 1) == 0;
         const bool nivel = salida ? ((port1_valor_ >> f.bit) & 1)
                                   : ((entradas >> f.bit) & 1);
-        const bool es_joy = f.bit >= 3;
+        const bool es_joy = f.bit >= 2;
 
         char linea[64];
         std::snprintf(linea, sizeof linea, "%d   %2d  %-7s %-6s", f.bit, f.pin,
@@ -1566,6 +1567,11 @@ bool EmuWindow::poll() {
             break;
           case SDLK_LCTRL:
             if (!teclado_uart_) in.set(t, Gpio::JOY_FIRE, down);
+            break;
+          // Segundo botón (fire2, bit 2): X, al lado de la Z, o Shift izquierdo,
+          // encima del Ctrl. En modo UART la X llega como texto al terminal.
+          case SDLK_x: case SDLK_LSHIFT:
+            if (!teclado_uart_) in.set(t, Gpio::JOY_FIRE2, down);
             break;
           // Intro: fuego en modo joystick; Enter del terminal en modo UART
           // (este evento no genera SDL_TEXTINPUT, hay que traducirlo a mano).

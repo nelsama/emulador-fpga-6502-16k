@@ -1288,8 +1288,9 @@ así que el programa debe poner a entrada los bits del joystick.
 
 #### Mapa del joystick
 
-El joystick ocupa los **5 bits altos** del puerto 1 (los bajos los usa el TM1638
-en la placa real):
+El joystick ocupa los **5 bits altos** del puerto 1, y el **segundo botón**
+(`joy_btn2`, pin 35 con *pull-up*) entra por el bit 2. Los bits 0-1 no se usan
+para el joystick:
 
 | Señal | Bit | Máscara | Pin Tang Nano 9K |
 |---|---|---|---|
@@ -1298,12 +1299,15 @@ en la placa real):
 | abajo | 5 | `0x20` | 33 |
 | arriba | 6 | `0x40` | 30 |
 | fuego | 7 | `0x80` | 29 |
+| fuego 2 (`fire2`) | 2 | `0x04` | 35 |
 
-En reposo el puerto vale **`0xF8`**; pulsar pone a **0** el bit correspondiente.
+En reposo los bits 2-7 valen 1 (**`0xFC`**); pulsar pone a **0** el bit
+correspondiente. Un programa que sólo use el joystick clásico puede seguir
+poniendo a entrada sólo los bits 3-7; el que quiera el botón 2 debe poner
+también el bit 2 de `$C002` a entrada.
 
 Esto coincide con lo que espera el software de la plataforma (ver
-`JOYSTICK-INTEGRACION.md` del proyecto Pacman), incluido el aviso de no pisar
-los bits 0-2 al escribir `$C002`.
+`JOYSTICK-INTEGRACION.md` del proyecto Pacman).
 
 #### Controles de la ventana
 
@@ -1315,6 +1319,7 @@ El teclado del PC tiene **dos destinos**, y los elige un selector en el panel
 | Escribir en el monitor | Sí (ver abajo) | — | — |
 | Mover | — | Cursores o **WASD** | Stick izquierdo o cruceta |
 | Fuego | — | **Espacio**, Z, Ctrl izq. o Intro | A, B, X, Y, hombros o gatillos |
+| Fuego 2 (bit 2) | — | **X** o Shift izq. | — |
 | Pulsadores `$C005` (BTN_A / BTN_B) | **F1** / **F2** | **F1** / **F2** | Back / Start |
 | Cambiar de vista (normal / solo vídeo / completa) | **F11** o Alt+Intro | **F11** o Alt+Intro | Clic en la pestaña del margen |
 | Volver a la vista normal | **Esc** o clic derecho | **Esc** o clic derecho | — |
@@ -1331,7 +1336,8 @@ curl "http://localhost:8080/joy?press=left,fire&hold=200"
 curl "http://localhost:8080/joy?release=1"
 ```
 
-Botones: `up`, `down`, `left`, `right`, `fire`, separados por comas. `hold` es
+Botones: `up`, `down`, `left`, `right`, `fire` y `fire2` (alias `b2`: el
+segundo botón, bit 2), separados por comas. `hold` es
 la duración en ms (máx. 5000); **sin `hold` el botón queda apretado** hasta
 `release=1` o hasta el siguiente `press`.
 

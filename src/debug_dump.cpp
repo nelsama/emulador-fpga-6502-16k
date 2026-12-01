@@ -338,12 +338,12 @@ bool dump_state_txt_mem(Bus& bus, const Cpu6502* cpu, std::string& out) {
     appendf(out, "    valor leido: %02X  direccion: %02X\n", p1, dir1);
     out += "    bit pin senal    modo   nivel\n";
     struct { int bit; const char* n; } p1sen[] = {
-        {3, "right"}, {4, "left"}, {5, "down"}, {6, "up"}, {7, "fire"},
+        {2, "fire2"}, {3, "right"}, {4, "left"}, {5, "down"}, {6, "up"}, {7, "fire"},
     };
     // Pines del puerto 1 del Tang Nano 9K, por bit (ver 6502_board.cst).
     static const int kPinPuerto1[8] = {42, 41, 35, 40, 34, 33, 30, 29};
     for (int b = 7; b >= 0; b--) {
-      const char* nombre = "(TM1638)";
+      const char* nombre = "-";
       int pin = kPinPuerto1[b];
       for (auto& s : p1sen)
         if (s.bit == b) nombre = s.n;
@@ -354,14 +354,15 @@ bool dump_state_txt_mem(Bus& bus, const Cpu6502* cpu, std::string& out) {
 
     // Resumen de pulsaciones, con el formato del joystick. Solo tiene sentido
     // si los bits están configurados como entrada.
-    if ((dir1 & Gpio::JOY_MASK) == Gpio::JOY_MASK) {
+    if ((dir1 & Gpio::JOY_ATARI) == Gpio::JOY_ATARI) {
       const uint8_t j = p1;
       struct { uint8_t bit; const char* n; } botones[] = {
           {Gpio::JOY_UP, "UP"},    {Gpio::JOY_DOWN, "DOWN"}, {Gpio::JOY_LEFT, "LEFT"},
-          {Gpio::JOY_RIGHT, "RIGHT"}, {Gpio::JOY_FIRE, "FIRE"},
+          {Gpio::JOY_RIGHT, "RIGHT"}, {Gpio::JOY_FIRE, "FIRE"}, {Gpio::JOY_FIRE2, "FIRE2"},
       };
       std::string lista;
       for (auto& b : botones) {
+        if (!(dir1 & b.bit)) continue; // fire2 cuenta sólo si el bit 2 es entrada
         if (j & b.bit) continue; // activo en bajo: 0 = pulsado
         if (!lista.empty()) lista += "+";
         lista += b.n;

@@ -237,7 +237,7 @@ curl "http://localhost:8080/joy?release=1"
 
 | Parámetro | Valor |
 |---|---|
-| `press` | `up`, `down`, `left`, `right`, `fire` (separados por coma). `none` = ninguno |
+| `press` | `up`, `down`, `left`, `right`, `fire`, `fire2` (alias `b2`, segundo botón: bit 2) (separados por coma). `none` = ninguno |
 | `hold` | ms que dura la pulsación (máx. 5000). **Sin `hold`, el botón queda apretado** hasta `release=1` o el siguiente `press` |
 | `release` | `1` suelta todos los botones |
 
@@ -245,7 +245,7 @@ La respuesta dice cómo quedó el puerto:
 
 ```
 OK: joy left,fire durante 200 ms
-joy HTTP = $68 (activo en bajo; $F8 = sin pulsar)
+joy HTTP = $6C (activo en bajo; $FC = sin pulsar)
 pulsado: left fire
 ```
 

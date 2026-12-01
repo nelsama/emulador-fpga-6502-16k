@@ -760,7 +760,8 @@ void DebugServer::build_response(Conn& /*c*/, const std::string& head) {
     //   GET  /joy?release=1                  suelta todo
     //   POST /joy?press=...                  igual que GET
     //
-    // Botones: up, down, left, right, fire. Se combinan con lo que haga el
+    // Botones: up, down, left, right, fire y fire2 (alias b2: segundo botón,
+    // bit 2 del puerto, pin 35). Se combinan con lo que haga el
     // teclado o el mando en la ventana: vale cualquiera de los dos.
     //
     // `hold` es la red de seguridad para un agente: si el script se corta a
@@ -790,7 +791,7 @@ void DebugServer::build_response(Conn& /*c*/, const std::string& head) {
       } else if (press.empty() && query.find("press") == std::string::npos) {
         resp_.status = "400 Bad Request";
         resp_.body =
-            "uso: /joy?press=up,down,left,right,fire[&hold=ms] o /joy?release=1" + NL;
+            "uso: /joy?press=up,down,left,right,fire,fire2[&hold=ms] o /joy?release=1" + NL;
         return;
       } else {
         // Decodificar la lista separada por comas.
@@ -802,10 +803,11 @@ void DebugServer::build_response(Conn& /*c*/, const std::string& head) {
           else if (n == "left") bits |= Gpio::JOY_LEFT;
           else if (n == "right") bits |= Gpio::JOY_RIGHT;
           else if (n == "fire" || n == "a" || n == "space") bits |= Gpio::JOY_FIRE;
+          else if (n == "fire2" || n == "b2") bits |= Gpio::JOY_FIRE2;
           else if (!n.empty() && n != "none") {
             resp_.status = "400 Bad Request";
             resp_.body = "boton desconocido: '" + n +
-                         "' (up, down, left, right, fire)" + NL;
+                         "' (up, down, left, right, fire, fire2)" + NL;
             return false;
           }
           return true;
@@ -844,16 +846,17 @@ void DebugServer::build_response(Conn& /*c*/, const std::string& head) {
       char hex[8];
       std::snprintf(hex, sizeof hex, "%02X", pines);
       resp_.body += hex;
-      resp_.body += " (activo en bajo; $F8 = sin pulsar)" + NL;
+      resp_.body += " (activo en bajo; $FC = sin pulsar)" + NL;
       resp_.body += "pulsado: ";
       if ((pines & Gpio::JOY_UP) == 0) resp_.body += "up ";
       if ((pines & Gpio::JOY_DOWN) == 0) resp_.body += "down ";
       if ((pines & Gpio::JOY_LEFT) == 0) resp_.body += "left ";
       if ((pines & Gpio::JOY_RIGHT) == 0) resp_.body += "right ";
       if ((pines & Gpio::JOY_FIRE) == 0) resp_.body += "fire ";
+      if ((pines & Gpio::JOY_FIRE2) == 0) resp_.body += "fire2 ";
       if (pines == Gpio::JOY_IDLE) resp_.body += "(ninguno)";
       resp_.body += NL;
-      if ((bus_->gpio()->dir1() & Gpio::JOY_MASK) != Gpio::JOY_MASK) {
+      if ((bus_->gpio()->dir1() & Gpio::JOY_ATARI) != Gpio::JOY_ATARI) {
         resp_.body +=
             "AVISO: los bits 3-7 del puerto 1 no estan como entrada, asi que el\n"
             "       programa aun no hace joy_init() y no leera el joystick" + NL;
@@ -1074,6 +1077,7 @@ void DebugServer::build_response(Conn& /*c*/, const std::string& head) {
         "  /ram.bin?start=0&len=32768  volcado de RAM\n"
         "  /run?name=X.BIN&addr=0800  resetea, carga y ejecuta (cuerpo = binario)\n"
         "  /joy?press=left,fire&hold=200  pulsa el joystick (release=1 suelta)\n"
+        "                   botones: up down left right fire fire2 (fire2 = bit 2)\n"
         "  /btn?press=a,b&hold=200  pulsa BTN_A/BTN_B de $C005 (release=1 suelta)\n";
   }
 }

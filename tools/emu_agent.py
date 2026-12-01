@@ -196,13 +196,13 @@ def main() -> int:
         addr = a.arg1 or "0800"
         print(enviar(a.uart, f"r {addr}", 1.5).strip())
     elif a.accion == "joy":
-        # Botones del joystick sin pasar por el UART: up, down, left, right, fire.
+        # Botones del joystick sin pasar por el UART: up, down, left, right, fire, fire2.
         #   joy fire            pulsa y suelta en 150 ms
         #   joy left,fire 1500  pulsa ambos 1500 ms
         #   joy release         suelta todo
         #   joy fire 0          deja apretado hasta 'release' o 'hold'
         if not a.arg1:
-            print("Uso: joy <up|down|left|right|fire|release>[,..] [ms]", file=sys.stderr)
+            print("Uso: joy <up|down|left|right|fire|fire2|release>[,..] [ms]", file=sys.stderr)
             return 2
         if a.arg1 == "release":
             ruta = "/joy?release=1"

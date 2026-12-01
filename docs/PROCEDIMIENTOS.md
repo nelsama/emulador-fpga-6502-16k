@@ -220,10 +220,12 @@ estos fallos.
 
 ## 5. Verificar el joystick
 
-**El hardware:** joystick Atari en el puerto 1, bits 3-7, activo en bajo.
+**El hardware:** joystick Atari en el puerto 1, bits 3-7, más el segundo botón
+en el bit 2; todo activo en bajo.
 
 | Bit | Pin | Señal |
 |---|---|---|
+| 2 | 35 | fuego 2 (`fire2`) |
 | 3 | 40 | derecha |
 | 4 | 34 | izquierda |
 | 5 | 33 | abajo |
@@ -256,7 +258,7 @@ estos fallos.
 | Un bit cambia solo | bit mal mapeado |
 
 > En el hardware real, `$C002` es de byte completo: escribir un valor fijo pisa
-> los bits 0-2 (TM1638). El emulador no lo impide: es trabajo del programa hacer
+> los bits 0-2 (el bit 2 es el segundo botón, `fire2`). El emulador no lo impide: es trabajo del programa hacer
 > *read-modify-write*.
 
 ---

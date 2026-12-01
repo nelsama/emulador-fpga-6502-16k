@@ -32,14 +32,15 @@
 //
 // Entrada: simula el joystick Atari (DB9) conectado al puerto 1 del FPGA.
 // Admite dos fuentes a la vez:
-//   - Teclado: cursores para la cruceta, Espacio/Ctrl izquierdo/Z para el fuego.
+//   - Teclado: cursores para la cruceta, Espacio/Ctrl izquierdo/Z para el fuego
+//     y X/Shift izquierdo para el segundo botón (fire2).
 //     También el teclado numérico, para mandos raros.
 //   - Mandos reales conectados al PC (cualquier gamepad que vea SDL): stick,
 //     cruceta y botones 0..3.
 //
 // Formato de `joy()`: el del puerto 1 del hardware, ACTIVO EN BAJO.
-//   bit3 = derecha, bit4 = izquierda, bit5 = abajo, bit6 = arriba,
-//   bit7 = fuego. En reposo vale 0xF8 (todo a 1).
+//   bit2 = fuego 2, bit3 = derecha, bit4 = izquierda, bit5 = abajo,
+//   bit6 = arriba, bit7 = fuego. En reposo vale 0xFC (todo a 1).
 //
 // Si el emulador se compila sin SDL2, todo queda inactivo y el emulador sigue
 // funcionando (sin ventana).
@@ -266,7 +267,7 @@ private:
   bool teclado_uart_ = true;      // teclas del PC -> UART (ver teclado_uart())
   Vista vista_ = Vista::Normal;   // modo de vista actual
   // Último estado del puerto 1 (lo pone main.cpp en cada fotograma).
-  uint8_t port1_valor_ = 0xF8;
+  uint8_t port1_valor_ = 0xFC;
   uint8_t port1_dir_ = 0x00;
   // Geometría de la ventana antes de pasar a pantalla completa, para
   // restaurarla al salir.
@@ -275,11 +276,11 @@ private:
   // recalcula al dibujar; el clic lo consulta.
   int boton_x_ = 0, boton_y_ = 0, boton_w_ = 0, boton_h_ = 0;
   TerminalState term_;            // estado del terminal (80x24)
-  uint8_t joy_ = 0xF8; // en reposo: todo a 1 (activo en bajo)
+  uint8_t joy_ = 0xFC; // en reposo: todo a 1 (activo en bajo)
   // Estado de cada fuente por separado, para combinarlas sin que una borre a
   // la otra (ver la nota en emu_window.cpp).
-  uint8_t joy_teclado_ = 0xF8;
-  uint8_t joy_mando_ = 0xF8;
+  uint8_t joy_teclado_ = 0xFC;
+  uint8_t joy_mando_ = 0xFC;
   uint8_t btn_teclado_ = 0x03;
   uint8_t btn_mando_ = 0x03;
   uint8_t btn_raton_ = 0x03;  // mientras se mantiene el clic

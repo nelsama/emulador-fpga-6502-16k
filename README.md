@@ -139,6 +139,7 @@ El joystick Atari del puerto 1 se maneja desde la ventana:
 |---|---|---|
 | Mover | Cursores o **WASD** | Stick izquierdo o cruceta |
 | Fuego | **Espacio**, Z, Ctrl izq. o Intro | A/B/X/Y, hombros o gatillos |
+| Fuego 2 (bit 2 de `$C000`) | **X** o Shift izq. | — |
 | Cambiar de vista | **F11** o Alt+Intro | Clic en la pestaña del margen |
 | Volver a la vista normal | **Esc** o clic derecho | — |
 

@@ -79,7 +79,7 @@ public:
     joy_soltar_ = hasta_ms;
   }
   void soltar_joy() {
-    joy_bits_ = 0xF8;
+    joy_bits_ = 0xFC;  // Gpio::JOY_IDLE (bits 2-7 sueltos)
     joy_soltar_ = 0;
   }
   // Suelta las pulsaciones cuyo plazo venció. Lo llama el bucle principal.
@@ -135,7 +135,7 @@ private:
   Response resp_;
   std::vector<std::unique_ptr<Conn>> conns_;
   std::vector<ComandoDiferido> diferidos_;  // ver programar_comando()
-  uint8_t joy_bits_ = 0xF8;   // puerto 1 vía HTTP (activo en bajo)
+  uint8_t joy_bits_ = 0xFC;   // = Gpio::JOY_IDLE: puerto 1 vía HTTP (activo en bajo)
   uint8_t btn_bits_ = 0x03;   // $C005 vía HTTP (activo en bajo)
   long long btn_soltar_ = 0;
   long long joy_soltar_ = 0;  // instante en que se sueltan las pulsaciones
