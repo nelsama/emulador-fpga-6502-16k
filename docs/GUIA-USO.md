@@ -744,7 +744,7 @@ nombres valen para `LOAD`.
 
 Detalle completo en `../fpga-6502-16k/docs/07-MANUAL-PROGRAMACION.md`.
 
-### Cómo reparte la RAM el monitor (v3.2.3)
+### Cómo reparte la RAM el monitor (v3.3.0)
 
 | Rango | Uso |
 |---|---|
@@ -816,6 +816,14 @@ El SID player usa `$D41D-$D41F` para mover los 6 LEDs.
 `e4c959b`; antes 64). La dirección es `patron*8 + fila` (0-1023): los bits 9-8 van
 en los bits 1-0 de `$D801` (`$C8`-`$CB` plano 0, `$E8`-`$EB` plano 1). El campo
 `TILE` del OAM usa 7 bits: `TILE` 128-255 equivale a `TILE` - 128.
+
+> **Aún no emulado: el core de 8+8 paletas** (fpga-6502-16k, con el monitor
+> v3.3.0). El emulador sigue con **4+4 paletas** (`PAL_PTR` de 5 bits) y sin los
+> bits nuevos del atributo de celda (FLIP_X, FLIP_Y, PRIO) ni el bit 3 de FLAGS
+> (paleta de sprite 4-7). Un programa que los use se ve distinto que en la placa:
+> paletas 4-7 como 0-3, tiles sin voltear y sprites siempre por delante de las
+> celdas. Para probar esas funciones, usar la placa (ejemplo `novedades` de
+> `videocore-6502-cc65`).
 
 **GPIO (`$C000-$C005`)**
 
@@ -1885,7 +1893,7 @@ docs/
   PUTTY-SETUP.md       configuración del terminal
   img/                 capturas
 
-rom/monitor.bin        ROM del monitor v3.2.3 (16 KB)
+rom/monitor.bin        ROM del monitor v3.3.0 (16 KB)
 tarjeta.img            imagen FAT16 de 16 MB
 
 run.sh / run.bat       lanzadores
