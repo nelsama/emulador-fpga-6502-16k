@@ -817,13 +817,20 @@ El SID player usa `$D41D-$D41F` para mover los 6 LEDs.
 en los bits 1-0 de `$D801` (`$C8`-`$CB` plano 0, `$E8`-`$EB` plano 1). El campo
 `TILE` del OAM usa 7 bits: `TILE` 128-255 equivale a `TILE` - 128.
 
-> **Aún no emulado: el core de 8+8 paletas** (fpga-6502-16k, con el monitor
-> v3.3.0). El emulador sigue con **4+4 paletas** (`PAL_PTR` de 5 bits) y sin los
-> bits nuevos del atributo de celda (FLIP_X, FLIP_Y, PRIO) ni el bit 3 de FLAGS
-> (paleta de sprite 4-7). Un programa que los use se ve distinto que en la placa:
-> paletas 4-7 como 0-3, tiles sin voltear y sprites siempre por delante de las
-> celdas. Para probar esas funciones, usar la placa (ejemplo `novedades` de
-> `videocore-6502-cc65`).
+**Core de 8+8 paletas** (fpga-6502-16k `c1a4b00`, monitor v3.3.0):
+
+- **8 paletas de fondo y 8 de sprite.** `PAL_PTR` (`$D813`) es de 6 bits:
+  entradas 0-15 fondo 0-3, 16-31 sprite 0-3, 32-47 fondo 4-7 y 48-63 sprite 4-7.
+  El auto-incremento satura en 63. Las paletas 4-7 arrancan como copia de las
+  0-3. `BG_COLOR` sigue siendo la entrada 15 (la 47 no lo es).
+- **Paleta de sprite** en FLAGS: bits 1-0 y **bit 3** (el bit 2 es el bit 8 de X).
+- **Atributo de celda:** bits 2-0 paleta (0-7), bit 4 SÓLIDO, bit 5 **FLIP_X**,
+  bit 6 **FLIP_Y** y bit 7 **PRIO**: los píxeles opacos de la celda tapan a
+  cualquier sprite (por los transparentes se sigue viendo). Los flips no cambian
+  la colisión, que es por celda.
+
+Para verlo: el ejemplo `examples/novedades` de `videocore-6502-cc65` se ve igual
+en el emulador que en la placa.
 
 **GPIO (`$C000-$C005`)**
 
@@ -964,11 +971,12 @@ EMU: 3.37 MHz | audio: colchon=21.1 ms + periodo=21.3 ms -> latencia ~42.4 ms | 
 ### Vídeo
 
 Reproduce el Core de Vídeo: tilemap 64×32, atributos, patrones 2bpp planar,
-32 sprites con flip y escala 2×, 3 bandas de scroll y 32 entradas de paleta
+32 sprites con flip y escala 2×, 3 bandas de scroll y 64 entradas de paleta
+(8+8 paletas), con flips y prioridad de celda
 RGB444. La fuente C64 se carga al arrancar, como hace el FPGA en el setup.
 
-Los sprites siguen el **line buffer de 8 entradas** del core: manda el de
-**índice menor**, y el 9º que cruza una línea **no se dibuja** (ver «Sprites:
+Los sprites siguen el **line buffer de 12 entradas** del core: manda el de
+**índice menor**, y el 13.º que cruza una línea **no se dibuja** (ver «Sprites:
 gana el índice menor» más abajo).
 
 `tick_frame()` debe llamarse periódicamente: genera VBLANK en `$D803`. Si no se
@@ -1076,8 +1084,8 @@ porque hay zonas que el programa **no** posee:
 | Patrones **fondo** 0–7 | **8 tiles de demo** (tierra, césped, copa, tronco, nube, 2 piedras, matojo) |
 | Patrones **fondo** `$20`–`$7F` | **fuente ASCII** (se expande de 1bpp a 2bpp) |
 | Patrones **sprite 0–2** | formas de demo: cara, rombo y X |
-| Patrones **sprite 3–63** | a cero |
-| Paleta | los valores por defecto del manual §4 |
+| Patrones **sprite 3–127** | a cero |
+| Paleta | los valores por defecto del manual §4; las paletas 4-7, copia de las 0-3 |
 
 Un `setup` por `$D816` limpia tilemap, atributos, fondo 0–7 y **sprite 0–2**, y
 vuelve a expandir la fuente.

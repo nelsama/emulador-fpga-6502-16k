@@ -80,7 +80,9 @@ public:
   // (pruebas y depuracion).
   const std::array<uint8_t, 256 * 8 * 2>& bg_patterns()    const { return fgpat_; }
   const std::array<uint8_t, 128 * 8 * 2>&  sprite_patterns() const { return sppat_; }
-  const std::array<uint16_t, 32>&         palette()        const { return pal_; }
+  // 64 entradas en el orden de PAL_PTR: 0-15 fondo 0-3, 16-31 sprite 0-3,
+  // 32-47 fondo 4-7, 48-63 sprite 4-7.
+  const std::array<uint16_t, 64>&         palette()        const { return pal_; }
   uint8_t palette_ptr() const { return pal_ptr_; }
   // Color del trazo de la fuente ($D818): 0 = invisible, 1, 2, 3 = blanco.
   uint8_t font_color() const { return font_color_; }
@@ -148,8 +150,10 @@ private:
   // Patrones de sprite: 128 × 8 filas × 2 planos (banco de 1024 palabras)
   std::array<uint8_t, 128 * 8 * 2> sppat_{};
 
-  // Paletas: 32 entradas × 12 bits (RGB444)
-  std::array<uint16_t, 32> pal_{};
+  // Paletas: 64 entradas × 12 bits (RGB444), core de 8+8 paletas. Índice =
+  // PAL_PTR ($D813, 6 bits): 0-15 fondo 0-3, 16-31 sprite 0-3, 32-47 fondo
+  // 4-7, 48-63 sprite 4-7. BG_COLOR sigue siendo la entrada 15.
+  std::array<uint16_t, 64> pal_{};
 
   // Último frame renderizado (320x240 RGBA8888).
   std::vector<uint32_t> last_frame_;
@@ -162,7 +166,7 @@ private:
   struct Entrada {
     int x;
     bool scale2x, flip_x, prio;
-    uint8_t pal;
+    uint8_t pal; // 0-7: FLAGS bits 1:0 + bit 3
     uint8_t p0, p1; // fila del patrón, ya con FLIP_Y aplicado
   };
 
@@ -173,6 +177,9 @@ private:
   void write_vram(uint8_t lo, uint8_t hi, uint8_t data);
   void default_palette();
   uint16_t pal_index(int area, uint8_t attrib_byte, uint8_t color) const;
+  // Entrada de paleta (0-63) de la paleta p (0-7) y el color c (0-3).
+  static int entrada_bg(int p, int c)  { return ((p & 4) << 3) | ((p & 3) << 2) | c; }
+  static int entrada_spr(int p, int c) { return 16 + entrada_bg(p, c); }
   // Funciones de color sobre una paleta dada (no sobre pal_).
   uint32_t rgb444_to_rgba(uint16_t rgb444) const;
   void load_default_font();

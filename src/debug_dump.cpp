@@ -191,7 +191,7 @@ bool dump_vram_txt_mem(Video& video, std::string& out) {
     out.push_back('\n');
   }
 
-  out += "\n=== ATRIBUTOS (64 x 32, area 01: bits1:0 = paleta) ===\n";
+  out += "\n=== ATRIBUTOS (64 x 32, area 01: bits 2:0 paleta, 4 SOLIDO, 5 FLIP_X, 6 FLIP_Y, 7 PRIO) ===\n";
   const auto& at = video.attrib();
   for (int y = 0; y < Video::MAP_H; y++) {
     for (int x = 0; x < Video::MAP_W; x++) appendf(out, "%02X ", at[y * Video::MAP_W + x]);

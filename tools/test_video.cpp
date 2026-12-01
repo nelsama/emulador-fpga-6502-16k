@@ -18,35 +18,42 @@ static void check(bool ok, const char* que) {
   fallos++;
 }
 
-// El puntero de paleta SATURA en 31 (video_bus.vhd: "if pal_ptr_r /= 11111").
+// El puntero de paleta es de 6 bits y SATURA en 63 (video_bus.vhd: "if
+// pal_ptr_r /= 111111"), desde el core de 8+8 paletas; antes, 5 bits y 31.
 //
-// Antes envolvía a 0: la entrada 31 era inalcanzable y la escritura siguiente
-// pisaba pal_bg(0) == BG_COLOR, el color de fondo global. Un programa que
-// escribía las 32 entradas veía cambiar el fondo, cosa que en la placa no pasa.
+// Envolver a 0 haria que la ultima entrada fuese inalcanzable y que la
+// escritura siguiente pisara pal_bg(0).
 static void test_paleta_satura() {
   Video v;
   bool resp = false;
 
   v.write(0xD813, 0, resp); // pal_ptr = 0
-  for (int i = 0; i < 32; i++) {
+  const uint16_t bg_antes = v.palette()[15];
+  for (int i = 0; i < 64; i++) {
+    if (i == 15) {  // la 15 es BG_COLOR: se reescribe con su mismo valor
+      v.write(0xD814, (uint8_t)(bg_antes & 0xFF), resp);
+      v.write(0xD815, (uint8_t)(bg_antes >> 8), resp);
+      continue;
+    }
     v.write(0xD814, (uint8_t)i, resp);            // color[7:0]
     v.write(0xD815, (uint8_t)(i & 0x0F), resp);   // color[11:8] + escribe + ptr++
   }
-  check(v.palette_ptr() == 31, "paleta: el puntero se queda en 31");
+  check(v.palette_ptr() == 63, "paleta: el puntero se queda en 63");
 
-  // Las entradas 0..31 tienen su valor.
   check(v.palette()[0] == 0x000, "paleta: entrada 0");
   check(v.palette()[31] == ((15u << 8) | 31u), "paleta: entrada 31 escrita");
+  check(v.palette()[63] == ((15u << 8) | 63u), "paleta: entrada 63 escrita");
 
-  // Escribir más sigue yendo a la 31 (no envuelve a 0 ni pisa BG_COLOR).
-  const uint16_t bg_antes = v.palette()[15];
+  // Escribir mas sigue yendo a la 63 (no envuelve a 0 ni pisa BG_COLOR).
   for (int i = 0; i < 5; i++) {
     v.write(0xD814, (uint8_t)(0xF0 + i), resp);
     v.write(0xD815, 0x0F, resp);
   }
-  check(v.palette_ptr() == 31, "paleta: sigue saturado en 31");
+  check(v.palette_ptr() == 63, "paleta: sigue saturado en 63");
   check(v.palette()[15] == bg_antes, "paleta: BG_COLOR (entrada 15) intacta");
-  check(v.palette()[31] == ((15u << 8) | 0xF4), "paleta: la 31 se reescribe sola");
+  check(v.palette()[63] == ((15u << 8) | 0xF4), "paleta: la 63 se reescribe sola");
+  v.write(0xD813, 0xC5, resp);
+  check(v.palette_ptr() == 0x05, "paleta: PAL_PTR de 6 bits");
 }
 
 // Los patrones de sprite 0..2 los escribe la fase 3 del init (cara, rombo, X);
@@ -704,6 +711,94 @@ static void test_128_patrones() {
   check(con228 == con100, "128: TILE 228 (bit 7) es el patrón 100");
 }
 
+
+// Core de 8+8 paletas (fpga-6502-16k c1a4b00): PAL_PTR de 6 bits, paletas 4-7
+// como copia de las 0-3 al arrancar, paleta de fondo = atributo bits 2:0,
+// paleta de sprite = FLAGS bits 1:0 + bit 3, FLIP_X/FLIP_Y del tile (bits 5 y
+// 6 del atributo) y PRIO de celda (bit 7: el pixel opaco de la celda tapa a
+// los sprites).
+static uint32_t rgba(uint16_t c) {
+  const uint32_t r = (c >> 8) & 15, g = (c >> 4) & 15, b = c & 15;
+  return 0xFF000000u | ((r * 17) << 16) | ((g * 17) << 8) | (b * 17);
+}
+
+static void test_8mas8() {
+  Video v;
+  bool resp = false;
+  std::vector<uint32_t> frame((size_t)Video::W * Video::H, 0);
+  auto px = [&](int x, int y) { return frame[(size_t)y * Video::W + x]; };
+  auto set_pal = [&](int entrada, uint16_t c) {
+    v.write(0xD813, (uint8_t)entrada, resp);
+    v.write(0xD814, (uint8_t)(c & 0xFF), resp);
+    v.write(0xD815, (uint8_t)(c >> 8), resp);
+  };
+  auto vram = [&](uint8_t area, int d, uint8_t dato) {   // area = $00/$40/$80/$A0/$C8/$E8
+    v.write(0xD800, (uint8_t)(d & 0xFF), resp);
+    v.write(0xD801, (uint8_t)(area | ((d >> 8) & 0x07)), resp);
+    v.write(0xD802, dato, resp);
+  };
+  auto patron = [&](uint8_t a0, uint8_t a1, int n, const uint8_t* p0, const uint8_t* p1) {
+    for (int f = 0; f < 8; f++) {
+      vram(a0, n * 8 + f, p0[f]);
+      vram(a1, n * 8 + f, p1[f]);
+    }
+  };
+
+  bool copia = true;
+  for (int i = 0; i < 16; i++)
+    if (v.palette()[32 + i] != v.palette()[i] || v.palette()[48 + i] != v.palette()[16 + i])
+      copia = false;
+  check(copia, "8+8: las paletas 4-7 arrancan como copia de las 0-3");
+
+  limpiar_atributos(v);
+  limpiar_oam(v);
+  const uint8_t esquina[8] = {0x80, 0, 0, 0, 0, 0, 0, 0};
+  const uint8_t lleno[8]   = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+  const uint8_t cero[8]    = {0, 0, 0, 0, 0, 0, 0, 0};
+  patron(0x80, 0xA0, 1, esquina, cero);   // tile 1: solo el pixel (0,0), color 1
+  patron(0x80, 0xA0, 2, lleno, cero);     // tile 2: todo color 1
+  for (int c = 0; c < 8; c++) vram(0x00, c, 1);
+  const uint16_t BG = v.palette()[15];
+
+  // Fondo en la paleta 5 (entrada 32 + 4 + 1 = 37).
+  set_pal(37, 0xF00);
+  set_pal(47, 0x0F0);                     // fondo 7, color 3: no es BG_COLOR
+  vram(0x40, 0, 0x05);
+  v.render(frame.data());
+  check(px(0, 0) == rgba(0xF00), "8+8: paleta de fondo 5 = entrada 37");
+  check(v.palette()[15] == BG, "8+8: escribir la entrada 47 no toca BG_COLOR");
+  check(px(1, 0) == rgba(BG), "8+8: el fondo vacio sigue siendo BG_COLOR");
+
+  vram(0x40, 1, 0x05 | 0x20);             // FLIP_X
+  vram(0x40, 2, 0x05 | 0x40);             // FLIP_Y
+  vram(0x40, 3, 0x05 | 0x60);             // FLIP_X + FLIP_Y
+  v.render(frame.data());
+  check(px(8, 0) == rgba(BG) && px(15, 0) == rgba(0xF00), "8+8: FLIP_X del tile");
+  check(px(16, 0) == rgba(BG) && px(16, 7) == rgba(0xF00), "8+8: FLIP_Y del tile");
+  check(px(24, 0) == rgba(BG) && px(31, 7) == rgba(0xF00), "8+8: FLIP_X + FLIP_Y");
+
+  // Sprite con la paleta 5: FLAGS $09 (bits 1:0 = 1, bit 3 = 1) -> entrada 53.
+  patron(0xC8, 0xE8, 5, lleno, cero);
+  set_pal(53, 0x00F);
+  vram(0x00, 2 * 64 + 0, 2);              // fila de celdas 2 (y = 16)
+  vram(0x00, 2 * 64 + 1, 2);
+  vram(0x00, 2 * 64 + 2, 0x20);           // espacio: vacio
+  vram(0x40, 2 * 64 + 0, 0x05);
+  vram(0x40, 2 * 64 + 1, 0x05 | 0x80);    // PRIO de celda
+  vram(0x40, 2 * 64 + 2, 0x00);
+  poner_sprite(v, 0, 0, 16, 5, 0x09, 0x00);
+  poner_sprite(v, 1, 8, 16, 5, 0x09, 0x00);
+  poner_sprite(v, 2, 16, 16, 5, 0x09, 0x00);
+  v.render(frame.data());
+  check(px(3, 18) == rgba(0x00F), "8+8: paleta de sprite 5 (FLAGS bit 3); tapa la celda normal");
+  check(px(11, 18) == rgba(0xF00), "8+8: PRIO de celda: el tile tapa al sprite");
+  check(px(19, 18) == rgba(0x00F), "8+8: el sprite se ve sobre el fondo vacio");
+  vram(0x00, 2 * 64 + 1, 1);              // celda PRIO con el tile 1: solo (0,0) opaco
+  v.render(frame.data());
+  check(px(8, 16) == rgba(0xF00) && px(9, 16) == rgba(0x00F),
+        "8+8: por los pixeles transparentes de la celda PRIO se ve el sprite");
+}
+
 int main() {
   std::printf("test_video: Core de Video\n");
   test_paleta_satura();
@@ -719,6 +814,7 @@ int main() {
   test_bandas();
   test_font_color();
   test_128_patrones();
+  test_8mas8();
   if (fallos) {
     std::printf("test_video: %d FALLOS\n", fallos);
     return 1;

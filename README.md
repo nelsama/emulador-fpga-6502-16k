@@ -49,7 +49,7 @@ Y abre en el navegador **<http://localhost:8080>** para ver el vídeo en vivo.
 | SD / SPI | ✅ | protocolo SD completo, FAT16/FAT32 con carpetas (como el monitor v3.3.0) |
 | Timer / RTC | ✅ | contadores con latch, 6.75 MHz |
 | SID 6581 | ✅ | **reSIDfp** (VICE), reloj 27 MHz/28 |
-| Core de Vídeo | ⚠️ | tiles, sprites (128 patrones), scroll por bandas, paletas. **Falta** el core de 8+8 paletas con flips y PRIO de celda (ver GUIA-USO) |
+| Core de Vídeo | ✅ | tiles con flips y prioridad de celda, sprites (128 patrones), 8+8 paletas, scroll por bandas |
 | GPIO | ✅ | joystick Atari (puerto 1) + 6 LEDs (puerto 2) |
 | Ventana SDL2 | ✅ | vídeo + panel (LEDs, puerto 1, consola), 3 vistas |
 | Entrada | ✅ | teclado, mando del PC o comandos por UART |

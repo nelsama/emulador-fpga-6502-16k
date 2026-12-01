@@ -183,16 +183,16 @@ void Video::write(uint16_t addr, uint8_t data, bool& resp) {
     case 0xD810: band3_x_hi_ = data; break;
     case 0xD811: band3_y_lo_ = data; break;
     case 0xD812: band3_y_hi_ = data; break;
-    case 0xD813: pal_ptr_ = data & 0x1F; break;
+    case 0xD813: pal_ptr_ = data & 0x3F; break; // 6 bits (core de 8+8 paletas)
     case 0xD814: pal_buf_lo_ = data; break;
     case 0xD815: {
       uint16_t rgb = pal_buf_lo_ | ((uint16_t)(data & 0x0F) << 8);
       pal_[pal_ptr_] = rgb;
-      // El auto-incremento SATURA en 31, como el hardware (video_bus.vhd:
-      // "if pal_ptr_r /= 11111" -> no incrementa). Envolver a 0 hacía que la
-      // entrada 31 fuese inalcanzable y que la escritura siguiente pisara
-      // pal_bg(0), que es el color de fondo global (BG_COLOR).
-      if (pal_ptr_ != 31) pal_ptr_++;
+      // El auto-incremento SATURA en 63, como el hardware (video_bus.vhd:
+      // "if pal_ptr_r /= 111111" -> no incrementa). Envolver a 0 haría que la
+      // entrada 63 fuese inalcanzable y que la escritura siguiente pisara
+      // pal_bg(0). BG_COLOR es la entrada 15; la 47 (fondo 7, color 3) no.
+      if (pal_ptr_ != 63) pal_ptr_++;
       break;
     }
     case 0xD816: {
@@ -467,6 +467,10 @@ void Video::default_palette() {
     0x000, 0x0F0, 0xF80, 0xFFF, // paleta 3
   };
   for (int i = 0; i < 16; i++) pal_[16 + i] = sp[i];
+
+  // Paletas 4-7 (entradas 32-63): arrancan como COPIA de las 0-3, igual que
+  // en el core (video_core.vhd). La entrada 47 no es BG_COLOR.
+  for (int i = 0; i < 32; i++) pal_[32 + i] = pal_[i];
 }
 
 uint32_t Video::rgb444_to_rgba(uint16_t rgb444) const {
@@ -482,10 +486,8 @@ uint32_t Video::rgb444_to_rgba(uint16_t rgb444) const {
 
 uint16_t Video::pal_index(int area, uint8_t attrib_byte, uint8_t color) const {
   (void)area;
-  // Para una celda del fondo, el atributo usa bits 1:0 = paleta.
-  uint8_t pal = attrib_byte & 0x03;
-  uint8_t idx = (pal << 2) | color;
-  return idx & 0x1F;
+  // Para una celda del fondo, el atributo usa bits 2:0 = paleta (0-7).
+  return (uint16_t)entrada_bg(attrib_byte & 0x07, color & 0x03);
 }
 
 // Evaluador de sprites de una línea lógica: los primeros NSL del OAM que la
@@ -504,7 +506,9 @@ int Video::evaluar_linea(int py, Entrada* lb) const {
     if (flags & 0x80) fila = 7 - fila; // FLIP_Y
     const int w = (o[2] & 0x7F) * 16 + fila * 2;  // TILE de 7 bits (0..127)
     lb[n++] = Entrada{o[0] | ((flags & 0x04) << 6), s2x, (flags & 0x40) != 0,
-                      (flags & 0x20) != 0, (uint8_t)(flags & 0x03), sppat_[w],
+                      (flags & 0x20) != 0,
+                      // paleta 0-7: FLAGS bits 1:0 y bit 3 (el bit 2 es X8)
+                      (uint8_t)((flags & 0x03) | ((flags & 0x08) >> 1)), sppat_[w],
                       sppat_[w + 1]};
   }
   return n;
@@ -546,8 +550,12 @@ void Video::render(uint32_t* out) {
       // --- Fondo ---
       const int wx = (px + scx[banda]) & 0x7FF;
       const int cell = ((wy >> 3) & (MAP_H - 1)) * MAP_W + ((wx >> 3) & (MAP_W - 1));
-      const int word = tilemap_[cell] * 16 + (wy & 7) * 2;
-      const int bit = 7 - (wx & 7);
+      const uint8_t at = attrib_[cell];
+      // FLIP_Y (bit 6) invierte la fila del patrón y FLIP_X (bit 5) el píxel
+      // dentro de la fila (video_core.vhd: row_f y bitidx_f).
+      const int fila = (at & 0x40) ? 7 - (wy & 7) : (wy & 7);
+      const int word = tilemap_[cell] * 16 + fila * 2;
+      const int bit = (at & 0x20) ? (wx & 7) : 7 - (wx & 7);
       const uint8_t bc = (uint8_t)((((fgpat_[word + 1] >> bit) & 1) << 1) |
                                    ((fgpat_[word] >> bit) & 1));
 
@@ -567,13 +575,17 @@ void Video::render(uint32_t* out) {
         }
       }
 
-      // PRIO es el del sprite ELEGIDO: uno opaco con PRIO=1 oculta a los de
-      // índice mayor aunque a él lo tape el fondo.
+      // PRIO de CELDA (bit 7 del atributo): un píxel opaco de esa celda gana a
+      // cualquier sprite, aunque el sprite tenga PRIO=0.
+      // PRIO del sprite: es el del sprite ELEGIDO; uno opaco con PRIO=1 oculta
+      // a los de índice mayor aunque a él lo tape el fondo.
       uint32_t pixel = bg_color;
-      if (pick && (!pick->prio || bc == 0))
-        pixel = rgb444_to_rgba(pal_[16 + pick->pal * 4 + sc]);
+      if (bc && (at & 0x80))
+        pixel = rgb444_to_rgba(pal_[pal_index(0, at, bc)]);
+      else if (pick && (!pick->prio || bc == 0))
+        pixel = rgb444_to_rgba(pal_[entrada_spr(pick->pal, sc)]);
       else if (bc)
-        pixel = rgb444_to_rgba(pal_[pal_index(0, attrib_[cell], bc)]);
+        pixel = rgb444_to_rgba(pal_[pal_index(0, at, bc)]);
       out[py * W + px] = pixel;
     }
   }
