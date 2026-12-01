@@ -1342,8 +1342,8 @@ El teclado del PC tiene **dos destinos**, y los elige un selector en el panel
 |---|---|---|---|
 | Escribir en el monitor | Sí (ver abajo) | — | — |
 | Mover | — | Cursores o **WASD** | Stick izquierdo o cruceta |
-| Fuego | — | **Espacio**, Z, Ctrl izq. o Intro | A, B, X, Y, hombros o gatillos |
-| Fuego 2 (bit 2) | — | **X** o Shift izq. | — |
+| Fuego | — | **Espacio**, Z, Ctrl izq. o Intro | B, X, Y, hombros o gatillos |
+| Fuego 2 (bit 2) | — | **X** o Shift izq. | **A** (el botón de saltar en los mandos de Xbox) |
 | Pulsadores `$C005` (BTN_A / BTN_B) | **F1** / **F2** | **F1** / **F2** | Back / Start |
 | Cambiar de vista (normal / solo vídeo / completa) | **F11** o Alt+Intro | **F11** o Alt+Intro | Clic en la pestaña del margen |
 | Volver a la vista normal | **Esc** o clic derecho | **Esc** o clic derecho | — |

@@ -329,7 +329,7 @@ bool EmuWindow::start(int video_w, int video_h, int scale, bool terminal) {
               terminal_ ? " + panel lateral: LEDs y terminal UART" : "");
   std::printf("Joystick (puerto 1): cursores o WASD para mover, Espacio/Z/Ctrl para fuego,"
               " X/Shift para el botón 2."
-              " También sirve un mando conectado al PC.\n");
+              " También sirve un mando conectado al PC (A = fire2).\n");
   return true;
 #else
   (void)video_w;
@@ -1648,9 +1648,11 @@ bool EmuWindow::poll() {
         const bool down = (ev.type == SDL_CONTROLLERBUTTONDOWN);
         uint8_t& m = in.mando;
         switch (ev.cbutton.button) {
-          // Cualquier botón de cara o los hombros = fuego, para que sirva
-          // cualquier mando.
+          // A = botón 2 (fire2, bit 2 de $C000): en los mandos de Xbox es el
+          // botón de saltar. Los demás botones de cara y los hombros = fuego.
           case SDL_CONTROLLER_BUTTON_A:
+            in.set(m, Gpio::JOY_FIRE2, down);
+            break;
           case SDL_CONTROLLER_BUTTON_B:
           case SDL_CONTROLLER_BUTTON_X:
           case SDL_CONTROLLER_BUTTON_Y:
