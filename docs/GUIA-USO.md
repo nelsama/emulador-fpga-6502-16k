@@ -741,7 +741,7 @@ nombres valen para `LOAD`.
 | `$C040-$C047` | SPI: datos, estado, CS para la SD |
 | `$C050-$C05F` | Multiplicador/divisor: operandos, producto, cociente, resto, control |
 | `$D400-$D41F` | SID 6581 |
-| `$D800-$D824` | Core de Vídeo: puerto indirecto VRAM, scroll, paletas, IRQ, colisión |
+| `$D800-$D825` | Core de Vídeo: puerto indirecto VRAM, scroll, paletas, IRQ, colisión, fundido |
 | `$D900-$D99F` | OAM sombra del vídeo |
 
 Detalle completo en `../fpga-6502-16k/docs/07-MANUAL-PROGRAMACION.md`.
@@ -797,7 +797,7 @@ Detalle completo en `../fpga-6502-16k/docs/07-MANUAL-PROGRAMACION.md`.
 
 El SID player usa `$D41D-$D41F` para mover los 6 LEDs.
 
-**Vídeo (`$D800-$D824`, `$D900-$D99F`)**
+**Vídeo (`$D800-$D825`, `$D900-$D99F`)**
 
 | Dir | Uso |
 |---|---|
@@ -816,6 +816,7 @@ El SID player usa `$D41D-$D41F` para mover los 6 LEDs.
 | `$D81F` | IRQ_LINE (W): línea lógica de la IRQ de línea (240-255 = nunca) |
 | `$D820` | IRQ_STAT (R): pendientes, bit0 VBLANK, bit1 línea; (W) 1 = borra el bit |
 | `$D821`-`$D824` | SPR_COLL (R): sprites que tocaron a otro en el frame anterior (bit n = sprite n) |
+| `$D825` | FADE (W): fundido, bits 3:0 nivel (0 normal, 15 negro/blanco), bit 4 a blanco |
 | `$D900`-`$D99F` | OAM sombra: 160 bytes de lectura y escritura, formato de la OAM |
 
 Áreas de VRAM: `$00` tilemap, `$40` atributos, `$80` patrón fondo plano 0,
@@ -884,6 +885,13 @@ monitor v3.6.0):
 
 Se prueban con `examples/irqmath` de `videocore-6502-cc65` (mismo resultado que en la
 placa) y con `test_perif`.
+
+**Fundido** (fpga-6502-16k Fase 24, monitor v3.6.1): `$D825` guarda el nivel y
+`Video::tick_frame` lo aplica al llegar a la línea 480, como la tabla del core.
+`rgb444_to_rgba` pasa cada componente por la misma fórmula: `round(c·k/15)` con
+`k = 15 - nivel`, o `15 - round((15-c)·k/15)` a blanco. El reset de la placa pone el
+registro a 0; el nivel aplicado cambia en el VBLANK siguiente. Se prueba con
+`examples/fade` y con `test_perif`.
 
 **GPIO (`$C000-$C005`)**
 

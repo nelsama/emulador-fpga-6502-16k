@@ -149,7 +149,7 @@ Video::Video() {
 }
 
 bool Video::decodes(uint16_t addr) const {
-  return (addr >= 0xD800 && addr <= 0xD824) ||
+  return (addr >= 0xD800 && addr <= 0xD825) ||
          (addr >= 0xD900 && addr < 0xD900 + 160);   // OAM sombra (lectura y escritura)
 }
 
@@ -244,6 +244,7 @@ void Video::write(uint16_t addr, uint8_t data, bool& resp) {
     case 0xD81E: irq_en_ = data & 0x03; break;
     case 0xD81F: irq_line_ = data; break;
     case 0xD820: irq_pend_ &= (uint8_t)~(data & 0x03); break;   // acuse
+    case 0xD825: fade_ = data & 0x1F; break;   // fundido (Fase 24)
     default:
       if (addr >= 0xD900 && addr < 0xD900 + 160) sombra_[addr - 0xD900] = data;
       else resp = false;
@@ -264,6 +265,8 @@ void Video::tick_frame() {
   // IRQ: VBLANK al empezar la línea 480; la de línea al empezar la línea
   // física 2*N (N = 0..239).
   if (linea_ == V_VISIBLE) irq_pend_ |= 0x01;
+  // Fundido: el core recalcula su tabla al empezar el VBLANK.
+  if (linea_ == V_VISIBLE) fade_apl_ = fade_;
   if (linea_ < V_VISIBLE && (linea_ & 1) == 0 && linea_ / 2 == irq_line_) irq_pend_ |= 0x02;
   // OAM sombra: al EMPEZAR el VBLANK (v_cnt = 480, h_cnt = 0), si hay una copia
   // pedida con $D81D y el init/setup terminó, la sombra pasa entera a la OAM
@@ -447,6 +450,7 @@ void Video::reset_placa() {
   ls_line_ = ls_lo_ = 0;
   commit_pend_ = false;   // la sombra (BSRAM) se conserva
   irq_en_ = 0; irq_line_ = 0xFF; irq_pend_ = 0; spr_coll_ = 0;
+  fade_ = 0;   // la tabla del core (fade_apl_) sigue hasta el próximo VBLANK
   solid_hit_ = lleno_ = lleno_previo_ = false;
   linea_ = 0;
   pixeles_ = 0;
@@ -555,6 +559,18 @@ uint32_t Video::rgb444_to_rgba(uint16_t rgb444) const {
   uint8_t r = (uint8_t)((rgb444 >> 8) & 0xF);
   uint8_t g = (uint8_t)((rgb444 >> 4) & 0xF);
   uint8_t b = (uint8_t)(rgb444 & 0xF);
+  if (fade_apl_) {
+    // Igual que la tabla del core: round(c*k/15), k = 15 - nivel; a blanco,
+    // 15 - round((15-c)*k/15).
+    const int k = 15 - (fade_apl_ & 0x0F);
+    const bool blanco = (fade_apl_ & 0x10) != 0;
+    auto f = [&](uint8_t c) -> uint8_t {
+      int x = blanco ? 15 - c : c;
+      int y = (x * k * 17 + 136) >> 8;
+      return (uint8_t)(blanco ? 15 - y : y);
+    };
+    r = f(r); g = f(g); b = f(b);
+  }
   uint8_t R = (uint8_t)((r << 4) | r);
   uint8_t G = (uint8_t)((g << 4) | g);
   uint8_t B = (uint8_t)((b << 4) | b);

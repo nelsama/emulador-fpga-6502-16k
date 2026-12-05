@@ -404,6 +404,32 @@ static void test_fase23() {
   check(b.read(0xD81E) == 0xFF || !v->irq(), "irq: el reset la apaga");
 }
 
+// Fase 24: fundido ($D825). Se aplica al empezar el VBLANK, con la fórmula de
+// la tabla del core: round(c*k/15), k = 15 - nivel (a blanco, sobre 15 - c).
+static void test_fase24() {
+  Maquina k({0xEA});
+  Bus& b = k.bus;
+  Video* v = b.video();
+  for (int n = 0; n < 200 && !(b.read(0xD803) & 0x10); n++) b.tick(10);   // init
+  b.write(0xD813, 15); b.write(0xD814, 0xC4); b.write(0xD815, 0x08);     // BG_COLOR = $8C4
+  std::vector<uint32_t> fb(Video::W * Video::H);
+  auto px = [&]() { v->render(fb.data()); return fb[200 * Video::W + 300]; };
+  auto frame = [&]() { for (int n = 0; n < 6000; n++) b.tick(10); };
+  check(px() == 0xFF88CC44u, "fade: 0 = color normal");
+  b.write(0xD825, 0x08);
+  check(px() == 0xFF88CC44u && v->fade_aplicado() == 0, "fade: no cambia hasta el VBLANK");
+  frame();
+  check(px() == 0xFF446622u, "fade: nivel 8 a negro ($8C4 -> $462)");
+  b.write(0xD825, 0x18); frame();
+  check(px() == 0xFFCCEEAAu, "fade: nivel 8 a blanco ($8C4 -> $CEA)");
+  b.write(0xD825, 0x0F); frame();
+  check(px() == 0xFF000000u, "fade: nivel 15 a negro = negro");
+  b.write(0xD825, 0x1F); frame();
+  check(px() == 0xFFFFFFFFu, "fade: nivel 15 a blanco = blanco");
+  b.reset_placa(); frame();
+  check(v->fade() == 0 && px() == 0xFF88CC44u, "fade: el reset vuelve a 0");
+}
+
 int main() {
   std::printf("test_perif\n");
   test_cpu();
@@ -416,6 +442,7 @@ int main() {
   test_sid_muestras();
   test_oam_sombra();
   test_fase23();
+  test_fase24();
   std::printf(fallos ? "test_perif: %d FALLOS\n" : "test_perif: OK\n", fallos);
   return fallos ? 1 : 0;
 }

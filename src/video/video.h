@@ -160,6 +160,15 @@ private:
   // COLISIÓN SPRITE<->SPRITE ($D821-$D824 y $D803 bit 3): sprites que tocaron
   // a otro en el frame anterior. Se recalcula al entrar en el VBLANK.
   uint32_t spr_coll_ = 0;
+  // FUNDIDO ($D825, Fase 24): bits 3:0 nivel (0 normal, 15 negro/blanco), bit 4
+  // a blanco. El core recalcula su tabla en el VBLANK: fade_apl_ es el nivel
+  // que se está dibujando y se copia de fade_ al llegar a la línea 480.
+  uint8_t  fade_ = 0;
+  uint8_t  fade_apl_ = 0;
+public:
+  uint8_t  fade() const { return fade_; }
+  uint8_t  fade_aplicado() const { return fade_apl_; }
+private:
   // Líneas que le quedan al setup pedido por $D816 (0 = ninguno): hasta
   // terminarlo, el core ignora las escrituras del CPU a la VRAM.
   int     setup_lineas_ = 0;
