@@ -94,6 +94,10 @@ public:
   // OAM sombra ($D900-$D99F) y copia pendiente ($D81D).
   const std::array<uint8_t, 160>& oam_shadow() const { return sombra_; }
   bool oam_commit_pending() const { return commit_pend_; }
+  // IRQ de vídeo ($D81E-$D820) y colisión sprite<->sprite ($D821-$D824).
+  bool irq() const { return (irq_pend_ & irq_en_) != 0; }
+  uint8_t  irq_pending() const { return irq_pend_; }
+  uint32_t sprite_collisions() const { return spr_coll_; }
 
   // Registros de scroll y bandas ($D804-$D812). Los necesita el depurador para
   // averiguar qué celda calcula el barrido de colisión: sin ellos no se puede
@@ -147,6 +151,15 @@ private:
   // hace al empezar el próximo VBLANK. La sombra es BSRAM: no la borra el reset.
   std::array<uint8_t, 160> sombra_{};
   bool     commit_pend_ = false;
+  // IRQ DE VÍDEO (video_bus.vhd, Fase 23): $D81E habilita (bit0 VBLANK, bit1
+  // línea), $D81F es la línea lógica, $D820 los pendientes (escribir 1 borra).
+  // Los eventos se marcan aunque su IRQ esté apagada.
+  uint8_t  irq_en_ = 0;
+  uint8_t  irq_line_ = 0xFF;
+  uint8_t  irq_pend_ = 0;
+  // COLISIÓN SPRITE<->SPRITE ($D821-$D824 y $D803 bit 3): sprites que tocaron
+  // a otro en el frame anterior. Se recalcula al entrar en el VBLANK.
+  uint32_t spr_coll_ = 0;
   // Líneas que le quedan al setup pedido por $D816 (0 = ninguno): hasta
   // terminarlo, el core ignora las escrituras del CPU a la VRAM.
   int     setup_lineas_ = 0;
@@ -186,6 +199,7 @@ private:
   // Hueco del line buffer de sprites.
   struct Entrada {
     int x;
+    int idx; // sprite del OAM (0..31)
     bool scale2x, flip_x, prio;
     uint8_t pal; // 0-7: FLAGS bits 1:0 + bit 3
     uint8_t p0, p1; // fila del patrón, ya con FLIP_Y aplicado
@@ -212,5 +226,6 @@ private:
   void clear_demo_sprite_patterns();
   void aplicar_setup();
   void barrido_colision();
+  void barrido_spr_spr();
   void render_tile_row(uint32_t* out, int band, int src_y, int scroll_x, int scroll_y);
 };

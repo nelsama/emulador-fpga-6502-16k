@@ -519,7 +519,7 @@ make test                       # todas las pruebas (para en la primera que fall
 | `test_sd_nombre` | recorte de nombres a 8.3 al añadir archivos |
 | `test_tcp_puerto` | puerto TCP ocupado |
 | `test_run` | nombres para `POST /run` |
-| `test_perif` | CPU, RAM de 32 KB, **OAM sombra**, SD (FAT, tarjeta llena, SDHC), timer, UART... |
+| `test_perif` | CPU, RAM de 32 KB, **OAM sombra**, **IRQ de vídeo, colisión sprite↔sprite y mul/div**, SD (FAT, tarjeta llena, SDHC), timer, UART... |
 
 Útil para comprobar cambios en el emulador sin lanzar la ventana ni el
 emulador completo. El enlace de `emulador.exe` falla si el emulador está

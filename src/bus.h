@@ -13,9 +13,9 @@
 // Mapa de memoria (coincide con Data_bus_mux.vhd):
 //   $0000-$7FFF  RAM 32 KB
 //   $8000-$BFFF  ROM 16 KB
-//   $C000-$C0FF  GPIO + I2C + UART + Timer + SPI
+//   $C000-$C0FF  GPIO + I2C + UART + Timer + SPI + mul/div ($C050-$C05F)
 //   $D400-$D41F  SID 6581
-//   $D800-$D81D  Vídeo (+ OAM sombra $D900-$D99F)
+//   $D800-$D824  Vídeo (+ OAM sombra $D900-$D99F)
 //   $FFFA-$FFFF  Vectores -> redirigidos a ROM $3FFA-$3FFF
 class Bus {
 public:
@@ -38,6 +38,7 @@ public:
   class Gpio*     gpio()    { return gpio_; }
   class Timer*    timer()   { return timer_; }
   class Uart*     uart()    { return uart_; }
+  class MathUnit* math()    { return math_; }
 
   // Avanza los periféricos los ciclos de CPU de la última instrucción.
   void tick(uint32_t cpu_cycles);
@@ -61,6 +62,7 @@ private:
   class Gpio*     gpio_    = nullptr;
   class Timer*    timer_   = nullptr;
   class Uart*     uart_    = nullptr;
+  class MathUnit* math_    = nullptr;
 
   bool irq_ = false;
   bool nmi_ = false;

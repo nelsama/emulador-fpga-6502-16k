@@ -739,8 +739,10 @@ nombres valen para `LOAD`.
 | `$C020-$C023` | UART: datos TX/RX, STATUS/CONTROL, baudrate |
 | `$C030-$C03F` | Timer / RTC: contadores con latch, timer programable |
 | `$C040-$C047` | SPI: datos, estado, CS para la SD |
+| `$C050-$C05F` | Multiplicador/divisor: operandos, producto, cociente, resto, control |
 | `$D400-$D41F` | SID 6581 |
-| `$D800-$D818` | Core de Vídeo: puerto indirecto VRAM, scroll, paletas |
+| `$D800-$D824` | Core de Vídeo: puerto indirecto VRAM, scroll, paletas, IRQ, colisión |
+| `$D900-$D99F` | OAM sombra del vídeo |
 
 Detalle completo en `../fpga-6502-16k/docs/07-MANUAL-PROGRAMACION.md`.
 
@@ -752,7 +754,8 @@ Detalle completo en `../fpga-6502-16k/docs/07-MANUAL-PROGRAMACION.md`.
 | `$0020-$007F` | Página cero de los programas |
 | `$00F0-$00F7` | Parámetros de la ROM API |
 | `$0100-$01FF` | Pila del 6502 (compartida) |
-| `$0200-$077F` | Variables del monitor y del FAT (tabla de archivos en `$0254`) |
+| `$0200-$077D` | Variables del monitor y del FAT (tabla de archivos en `$0254`) |
+| `$077E-$077F` | Vector de IRQ en RAM (monitor v3.6.0): la IRQ hace `JMP ($077E)` |
 | `$0780-$07FF` | Pila de cc65 del monitor (crece hacia abajo desde `$07FF`) |
 | `$0800-$7FFF` | **RAM para programas** (30 KB seguidos) |
 | `$BE40-$BEFF` | Tabla de vídeo de la ROM API |
@@ -794,14 +797,14 @@ Detalle completo en `../fpga-6502-16k/docs/07-MANUAL-PROGRAMACION.md`.
 
 El SID player usa `$D41D-$D41F` para mover los 6 LEDs.
 
-**Vídeo (`$D800-$D818`)**
+**Vídeo (`$D800-$D824`, `$D900-$D99F`)**
 
 | Dir | Uso |
 |---|---|
 | `$D800` | dirección baja de VRAM |
 | `$D801` | `area<<6 \| dir[10:8]` (+ bit 5 = plano 1 en patrones, + bit 4 = banco de tiles en el área de fondo) |
 | `$D802` | dato; **escribirlo dispara** la escritura |
-| `$D803` | STATUS (R): bit7 VBLANK, bit6 OVERFLOW, bit5 SOLID_HIT, bit4 VIDEO_READY |
+| `$D803` | STATUS (R): bit7 VBLANK, bit6 OVERFLOW, bit5 SOLID_HIT, bit4 VIDEO_READY, bit3 SPR_HIT |
 | `$D804-$D807` | scroll X/Y (bajo y alto) |
 | `$D813-$D815` | paleta: índice, byte bajo, byte alto (dispara) |
 | `$D816` | SETUP: relanza las fases de init y **re-expande la fuente** |
@@ -809,6 +812,10 @@ El SID player usa `$D41D-$D41F` para mover los 6 LEDs.
 | `$D818` | color del trazo de la fuente (2 bits): 0 invisible, 1, 2, 3 = blanco |
 | `$D819`-`$D81C` | tabla de scroll por línea: control (bit0 X, bit1 Y), línea, valor bajo, valor alto + tabla (bit 7) → escribe y avanza |
 | `$D81D` | copia la OAM sombra a la OAM al empezar el próximo VBLANK (cualquier valor) |
+| `$D81E` | IRQ_CTRL (W): bit0 IRQ de VBLANK, bit1 IRQ de línea |
+| `$D81F` | IRQ_LINE (W): línea lógica de la IRQ de línea (240-255 = nunca) |
+| `$D820` | IRQ_STAT (R): pendientes, bit0 VBLANK, bit1 línea; (W) 1 = borra el bit |
+| `$D821`-`$D824` | SPR_COLL (R): sprites que tocaron a otro en el frame anterior (bit n = sprite n) |
 | `$D900`-`$D99F` | OAM sombra: 160 bytes de lectura y escritura, formato de la OAM |
 
 Áreas de VRAM: `$00` tilemap, `$40` atributos, `$80` patrón fondo plano 0,
@@ -857,6 +864,26 @@ monitor v3.5.0):
 - **16 sprites por línea** (`NSL = 16`).
 
 Se prueban con `examples/raster`.
+
+**IRQ de vídeo, colisión sprite↔sprite y multiplicador/divisor** (fpga-6502-16k Fase 23,
+monitor v3.6.0):
+
+- **IRQ** (`$D81E`-`$D820`): `Video::tick_frame` marca el pendiente de VBLANK al llegar a
+  la línea 480 y el de línea al empezar la línea física par `2·IRQ_LINE` (< 480). La IRQ
+  es por nivel (`pendiente & IRQ_CTRL`) y se suma a las del timer y la UART en el bus.
+  Escribir `$D820` borra los bits a 1. El reset de la placa deja `IRQ_CTRL = 0`,
+  `IRQ_LINE = $FF` y nada pendiente.
+- **Colisión sprite↔sprite** (`$D821`-`$D824`, STATUS bit 3): en la línea 480, antes de
+  la copia de la OAM sombra, `barrido_spr_spr` recorre el frame con la OAM vigente y
+  marca, en cada píxel, los dos sprites opacos de menor índice entre los 16 aceptados de
+  la línea. Igual que el core cuando la OAM no cambia durante el frame visible.
+- **Multiplicador/divisor** (`$C050`-`$C05F`, `src/math_unit.cpp`): calcula el resultado
+  al leer, con la misma semántica que `math_unit.vhd` (con signo como en C, dividir por
+  0 da `$FFFF` y resto = A). `BUSY` se lee siempre a 0.
+- La ROM es el monitor v3.6.0: la IRQ salta por el vector en RAM `$077E`.
+
+Se prueban con `examples/irqmath` de `videocore-6502-cc65` (mismo resultado que en la
+placa) y con `test_perif`.
 
 **GPIO (`$C000-$C005`)**
 
@@ -1888,6 +1915,7 @@ src/
   ram_rom.h/.cpp       RAM 32 KB + ROM 16 KB + vectores
   uart.h/.cpp          UART $C020-$C023 (FIFO, entrega a ritmo serial)
   spi_sd.h/.cpp        bridge SPI $C040-$C047
+  math_unit.h/.cpp     multiplicador/divisor $C050-$C05F
   sd_card.h/.cpp       tarjeta SD + FAT16/FAT32
   timer.h/.cpp         timer/RTC $C030-$C03F (con latch)
   sid.h/.cpp           SID sobre reSIDfp $D400-$D41F

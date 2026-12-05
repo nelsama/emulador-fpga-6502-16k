@@ -149,7 +149,7 @@ Video::Video() {
 }
 
 bool Video::decodes(uint16_t addr) const {
-  return (addr >= 0xD800 && addr <= 0xD81D) ||
+  return (addr >= 0xD800 && addr <= 0xD824) ||
          (addr >= 0xD900 && addr < 0xD900 + 160);   // OAM sombra (lectura y escritura)
 }
 
@@ -160,6 +160,11 @@ uint8_t Video::read(uint16_t addr, bool& resp) {
       // Se compone al leer; leer NO limpia nada (manual del core, B.5).
       return componer_status();
     case 0xD817: return setup_busy_;     // SETUP_ST
+    case 0xD820: return irq_pend_;       // IRQ_STAT
+    case 0xD821: return (uint8_t)spr_coll_;          // SPR_COLL sprites 0-7
+    case 0xD822: return (uint8_t)(spr_coll_ >> 8);   // 8-15
+    case 0xD823: return (uint8_t)(spr_coll_ >> 16);  // 16-23
+    case 0xD824: return (uint8_t)(spr_coll_ >> 24);  // 24-31
     default:
       if (addr >= 0xD900 && addr < 0xD900 + 160) return sombra_[addr - 0xD900];
       resp = false; return 0;
@@ -235,6 +240,10 @@ void Video::write(uint16_t addr, uint8_t data, bool& resp) {
       if (ls_line_ != 0xFF) ls_line_++;
       break;
     case 0xD81D: commit_pend_ = true; break;   // copiar la sombra en el próximo VBLANK
+    // IRQ DE VÍDEO (Fase 23)
+    case 0xD81E: irq_en_ = data & 0x03; break;
+    case 0xD81F: irq_line_ = data; break;
+    case 0xD820: irq_pend_ &= (uint8_t)~(data & 0x03); break;   // acuse
     default:
       if (addr >= 0xD900 && addr < 0xD900 + 160) sombra_[addr - 0xD900] = data;
       else resp = false;
@@ -249,6 +258,13 @@ void Video::tick_frame() {
   // que el pulso dure lo mismo que en el FPGA (antes duraba 1 de cada 4
   // frames, un 25 %, y el ritmo no coincidía con el hardware).
   if (++linea_ >= H_LINES) linea_ = 0;
+  // Colisión sprite<->sprite del frame que acaba de salir: con el OAM que se
+  // dibujó, antes de la copia de la sombra.
+  if (linea_ == V_VISIBLE) barrido_spr_spr();
+  // IRQ: VBLANK al empezar la línea 480; la de línea al empezar la línea
+  // física 2*N (N = 0..239).
+  if (linea_ == V_VISIBLE) irq_pend_ |= 0x01;
+  if (linea_ < V_VISIBLE && (linea_ & 1) == 0 && linea_ / 2 == irq_line_) irq_pend_ |= 0x02;
   // OAM sombra: al EMPEZAR el VBLANK (v_cnt = 480, h_cnt = 0), si hay una copia
   // pedida con $D81D y el init/setup terminó, la sombra pasa entera a la OAM
   // (en el core son 160 ciclos de 27 MHz, antes que el barrido de colisión).
@@ -277,6 +293,7 @@ uint8_t Video::componer_status() const {
   return (uint8_t)((linea_ >= V_VISIBLE ? 0x80 : 0x00) |
                    ((lleno_ || lleno_previo_) ? 0x40 : 0x00) |
                    (solid_hit_ ? 0x20 : 0x00) |
+                   (spr_coll_ ? 0x08 : 0x00) |
                    ((setup_busy_ & 0x01) ? 0x00 : 0x10));
 }
 
@@ -391,6 +408,35 @@ void Video::barrido_colision() {
   solid_hit_ = hit;
 }
 
+// COLISIÓN SPRITE<->SPRITE (video_core.vhd, Fase 23): en cada píxel visible se
+// miran los sprites del line buffer con píxel OPACO (lo mismo que elige cuál se
+// dibuja). Si hay 2 o más, se marcan en la máscara los dos de menor hueco
+// (= menor índice); con 3 en el mismo píxel, el tercero no se marca ahí.
+// El hardware lo acumula mientras dibuja; aquí se calcula al entrar en el
+// VBLANK con el OAM de ese momento (igual que SOLID_HIT).
+void Video::barrido_spr_spr() {
+  uint32_t m = 0;
+  for (int py = 0; py < H; py++) {
+    Entrada lb[NSL];
+    const int n = evaluar_linea(py, lb);
+    if (n < 2) continue;
+    for (int px = 0; px < W; px++) {
+      int a = -1, b = -1;
+      for (int k = 0; k < n && b < 0; k++) {
+        int d = px - lb[k].x;
+        if (d < 0 || d >= (lb[k].scale2x ? 16 : 8)) continue;
+        if (lb[k].scale2x) d >>= 1;
+        if (lb[k].flip_x) d = 7 - d;
+        if (((lb[k].p0 | lb[k].p1) >> (7 - d)) & 1) {
+          if (a < 0) a = lb[k].idx; else b = lb[k].idx;
+        }
+      }
+      if (b >= 0) m |= (1u << a) | (1u << b);
+    }
+  }
+  spr_coll_ = m;
+}
+
 void Video::reset_placa() {
   vid_addr_lo_ = vid_addr_hi_ = 0;
   scroll_x_lo_ = scroll_x_hi_ = scroll_y_lo_ = scroll_y_hi_ = 0;
@@ -400,6 +446,7 @@ void Video::reset_placa() {
   ls_ctrl_ = 0;   // tabla por línea apagada (la tabla en sí se conserva)
   ls_line_ = ls_lo_ = 0;
   commit_pend_ = false;   // la sombra (BSRAM) se conserva
+  irq_en_ = 0; irq_line_ = 0xFF; irq_pend_ = 0; spr_coll_ = 0;
   solid_hit_ = lleno_ = lleno_previo_ = false;
   linea_ = 0;
   pixeles_ = 0;
@@ -535,7 +582,7 @@ int Video::evaluar_linea(int py, Entrada* lb) const {
     int fila = s2x ? dy >> 1 : dy;
     if (flags & 0x80) fila = 7 - fila; // FLIP_Y
     const int w = o[2] * 16 + fila * 2;  // TILE de 8 bits (0..255)
-    lb[n++] = Entrada{o[0] | ((flags & 0x04) << 6), s2x, (flags & 0x40) != 0,
+    lb[n++] = Entrada{o[0] | ((flags & 0x04) << 6), i, s2x, (flags & 0x40) != 0,
                       (flags & 0x20) != 0,
                       // paleta 0-7: FLAGS bits 1:0 y bit 3 (el bit 2 es X8)
                       (uint8_t)((flags & 0x03) | ((flags & 0x08) >> 1)), sppat_[w],

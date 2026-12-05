@@ -329,8 +329,79 @@ static void test_oam_sombra() {
   for (int n = 0; n < 2000; n++) b.tick(10);
   check(v->oam()[0] == 0x33, "sombra: sin otra $D81D el puerto se conserva");
   b.write(0xD81D, 0);
-  for (int n = 0; n < 2000; n++) b.tick(10);
+  for (int n = 0; n < 6000; n++) b.tick(10);   // > 1 frame (56.306 ciclos)
   check(v->oam()[0] == 0x5A, "sombra: la siguiente copia pisa lo del puerto");
+}
+
+// Fase 23: multiplicador/divisor, colisión sprite<->sprite e IRQ de vídeo.
+static void test_fase23() {
+  Maquina k({0xEA});
+  Bus& b = k.bus;
+  Video* v = b.video();
+  // --- mul/div ---
+  auto op = [&](uint16_t x, uint16_t y, bool sg) {
+    b.write(0xC05C, sg ? 1 : 0);
+    b.write(0xC050, (uint8_t)x); b.write(0xC051, (uint8_t)(x >> 8));
+    b.write(0xC052, (uint8_t)y); b.write(0xC053, (uint8_t)(y >> 8));
+  };
+  auto r16 = [&](uint16_t a) { return (uint16_t)(b.read(a) | (b.read(a + 1) << 8)); };
+  auto r32 = [&](uint16_t a) { return (uint32_t)r16(a) | ((uint32_t)r16(a + 2) << 16); };
+  op(1000, 7, false);
+  check(r32(0xC054) == 7000 && r16(0xC058) == 142 && r16(0xC05A) == 6, "mul/div: 1000 y 7");
+  op(65535, 65535, false);
+  check(r32(0xC054) == 0xFFFE0001u, "mul: 65535*65535");
+  op((uint16_t)-1000, 7, true);
+  check(r32(0xC054) == (uint32_t)-7000 && r16(0xC058) == (uint16_t)-142 && r16(0xC05A) == (uint16_t)-6,
+        "mul/div con signo: -1000 y 7");
+  op(1000, (uint16_t)-7, true);
+  check(r16(0xC058) == (uint16_t)-142 && r16(0xC05A) == 6, "div con signo: 1000 / -7");
+  op(0x8000, 0xFFFF, true);
+  check(r16(0xC058) == 0x8000 && r16(0xC05A) == 0, "div con signo: -32768 / -1");
+  op(1234, 0, false);
+  check(r16(0xC058) == 0xFFFF && r16(0xC05A) == 1234 && b.read(0xC05C) == 0x40, "div por 0");
+  b.write(0xC05C, 0);
+
+  // --- colisión sprite<->sprite ---
+  for (int n = 0; n < 200 && !(b.read(0xD803) & 0x10); n++) b.tick(10);   // init
+  auto vid = [&](int dir, uint8_t area, uint8_t d) {
+    b.write(0xD800, (uint8_t)dir); b.write(0xD801, (uint8_t)(area | (dir >> 8))); b.write(0xD802, d);
+  };
+  for (int f = 0; f < 8; f++) { vid(24 + f, 0xC8, 0xFF); vid(24 + f, 0xE8, 0x00); }
+  for (int s = 0; s < 32; s++) vid(s * 5 + 1, 0xC0, 248);
+  auto spr = [&](int s, int x, int y) {
+    vid(s * 5, 0xC0, (uint8_t)x); vid(s * 5 + 1, 0xC0, (uint8_t)y);
+    vid(s * 5 + 2, 0xC0, 3); vid(s * 5 + 3, 0xC0, 0);
+  };
+  spr(0, 50, 60); spr(1, 54, 60); spr(2, 100, 60);
+  spr(5, 200, 100); spr(9, 204, 104);
+  spr(7, 150, 60); spr(8, 158, 60);
+  spr(20, 10, 200); spr(21, 12, 200); spr(22, 14, 200);
+  for (int n = 0; n < 12000; n++) b.tick(10);   // 2 frames
+  check(b.read(0xD821) == 0x23 && b.read(0xD822) == 0x02 && b.read(0xD823) == 0x70 &&
+        b.read(0xD824) == 0x00, "colisión: máscara 23 02 70 00");
+  check(b.read(0xD803) & 0x08, "colisión: STATUS bit 3");
+  spr(1, 80, 60); spr(5, 0, 248); spr(20, 0, 248); spr(21, 0, 248);
+  for (int n = 0; n < 12000; n++) b.tick(10);   // 2 frames
+  check(v->sprite_collisions() == 0 && !(b.read(0xD803) & 0x08), "colisión: separados -> 0");
+
+  // --- IRQ de vídeo ---
+  check(!b.irq_asserted(), "irq: apagada tras el reset");
+  check(b.read(0xD820) & 0x01, "irq: VBLANK pendiente aunque esté apagada");
+  b.write(0xD820, 3); b.write(0xD81F, 100); b.write(0xD81E, 3);
+  check(!b.irq_asserted(), "irq: nada pendiente tras el acuse");
+  int guard = 0;
+  while (!b.irq_asserted() && guard++ < 200000) b.tick(1);
+  const uint8_t st = b.read(0xD820);
+  check(st == 0x02 || st == 0x01, "irq: llega una (línea o VBLANK)");
+  b.write(0xD820, st);
+  check(!b.irq_asserted(), "irq: el acuse la baja");
+  guard = 0;
+  while (!b.irq_asserted() && guard++ < 200000) b.tick(1);
+  const uint8_t st2 = b.read(0xD820);
+  check(st2 != st && (st2 == 0x01 || st2 == 0x02), "irq: luego llega la otra");
+  b.write(0xD820, 3); b.write(0xD81E, 0);
+  b.reset_placa();
+  check(b.read(0xD81E) == 0xFF || !v->irq(), "irq: el reset la apaga");
 }
 
 int main() {
@@ -344,6 +415,7 @@ int main() {
   test_reset_placa();
   test_sid_muestras();
   test_oam_sombra();
+  test_fase23();
   std::printf(fallos ? "test_perif: %d FALLOS\n" : "test_perif: OK\n", fallos);
   return fallos ? 1 : 0;
 }

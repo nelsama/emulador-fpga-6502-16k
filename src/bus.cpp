@@ -1,6 +1,7 @@
 #include "bus.h"
 
 #include "gpio_uart.h"
+#include "math_unit.h"
 #include "ram_rom.h"
 #include "sid.h"
 #include "spi_sd.h"
@@ -16,6 +17,7 @@ Bus::Bus() {
   auto gp  = std::make_unique<Gpio>();
   auto tm  = std::make_unique<Timer>();
   auto ua  = std::make_unique<Uart>();
+  auto mu  = std::make_unique<MathUnit>();
 
   ram_rom_ = ram.get();
   video_   = vid.get();
@@ -24,6 +26,7 @@ Bus::Bus() {
   gpio_    = gp.get();
   timer_   = tm.get();
   uart_    = ua.get();
+  math_    = mu.get();
 
   devices_.push_back(std::move(ram));
   devices_.push_back(std::move(vid));
@@ -32,6 +35,7 @@ Bus::Bus() {
   devices_.push_back(std::move(gp));
   devices_.push_back(std::move(tm));
   devices_.push_back(std::move(ua));
+  devices_.push_back(std::move(mu));
 }
 
 Bus::~Bus() = default;
@@ -63,7 +67,7 @@ uint8_t Bus::read_rom_vector(uint16_t addr) {
   return ram_rom_->read(rom_addr, resp);
 }
 
-bool Bus::irq_asserted() const { return uart_->irq() || timer_->irq(); }
+bool Bus::irq_asserted() const { return uart_->irq() || timer_->irq() || video_->irq(); }
 
 void Bus::tick(uint32_t cpu_cycles) {
   uart_->tick(cpu_cycles);
@@ -80,4 +84,5 @@ void Bus::reset_placa() {
   gpio_->reset_placa();
   sid_->reset();
   video_->reset_placa();
+  math_->reset();
 }

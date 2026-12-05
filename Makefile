@@ -133,7 +133,8 @@ test: test_terminal.exe test_gpio_flag.exe test_video.exe test_sd_nombre.exe tes
 	./test_perif.exe
 
 PERIF_SRCS := src/cpu_6502.cpp src/bus.cpp src/ram_rom.cpp src/gpio_uart.cpp src/uart.cpp src/timer.cpp \
-  src/spi_sd.cpp src/sd_card.cpp src/sid.cpp src/video/video.cpp src/terminal/terminal_state.cpp
+  src/spi_sd.cpp src/sd_card.cpp src/sid.cpp src/video/video.cpp src/terminal/terminal_state.cpp \
+  src/math_unit.cpp
 
 # CPU, timer, UART, SD y reset de la placa. Enlaza los objetos del emulador.
 test_perif.exe: tools/test_perif.cpp $(PERIF_SRCS:.cpp=.o) $(patsubst %.cpp,%.o,$(patsubst %.cc,%.o,$(RESIDFP_SRCS)))
