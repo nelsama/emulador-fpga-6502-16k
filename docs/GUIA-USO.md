@@ -807,6 +807,9 @@ El SID player usa `$D41D-$D41F` para mover los 6 LEDs.
 | `$D816` | SETUP: relanza las fases de init y **re-expande la fuente** |
 | `$D817` | SETUP_ST (R): bit4 VIDEO_READY, bit0 BUSY |
 | `$D818` | color del trazo de la fuente (2 bits): 0 invisible, 1, 2, 3 = blanco |
+| `$D819`-`$D81C` | tabla de scroll por línea: control (bit0 X, bit1 Y), línea, valor bajo, valor alto + tabla (bit 7) → escribe y avanza |
+| `$D81D` | copia la OAM sombra a la OAM al empezar el próximo VBLANK (cualquier valor) |
+| `$D900`-`$D99F` | OAM sombra: 160 bytes de lectura y escritura, formato de la OAM |
 
 Áreas de VRAM: `$00` tilemap, `$40` atributos, `$80` patrón fondo plano 0,
 `$A0` patrón fondo plano 1 (`$90`/`$B0`: los mismos, en el banco 1), `$C0` OAM,
@@ -839,6 +842,21 @@ los 8 bits.
 Para verlo: el ejemplo `examples/novedades` de `videocore-6502-cc65` se ve igual
 en el emulador que en la placa. Los 512 tiles y los 256 patrones de sprite se
 prueban con `examples/bancos`.
+
+**Tabla de scroll por línea, OAM sombra y 16 sprites por línea** (fpga-6502-16k,
+monitor v3.5.0):
+
+- **Tabla por línea** (`$D819`-`$D81C`): con la tabla de un eje activa, la línea
+  lógica L usa `tabla[L]` como scroll de ese eje en vez del de su banda. El reset de la
+  placa apaga `LS_CTRL`; la tabla se conserva. El barrido de colisión usa la línea 239.
+- **OAM sombra** (`$D900`-`$D99F` y `$D81D`): la sombra se lee y se escribe como memoria
+  y `$D81D` deja pedida la copia, que `Video::tick_frame` hace entera al llegar a
+  la línea 480 (principio del VBLANK) si el init/setup ha terminado, igual que el core.
+  Lo escrito después por el puerto `$D800`-`$D802` vale hasta la siguiente copia. El
+  reset de la placa cancela la copia pendiente; la sombra se conserva.
+- **16 sprites por línea** (`NSL = 16`).
+
+Se prueban con `examples/raster`.
 
 **GPIO (`$C000-$C005`)**
 
@@ -1174,11 +1192,11 @@ en la placa.
 > margen, y el emulador escribe en todas. No se modela porque no hay evidencia
 > de que un programa real escriba `$D815` en ciclos consecutivos.
 
-#### Sprites: gana el opaco de menor índice, y caben 12 por línea
+#### Sprites: gana el opaco de menor índice, y caben 16 por línea
 
-El core usa un *line buffer* de **12 entradas** (`NSL = 12`):
+El core usa un *line buffer* de **16 entradas** (`NSL = 16`; antes 12):
 
-1. Al empezar cada línea recorre el OAM y guarda los **primeros 12** sprites que la
+1. Al empezar cada línea recorre el OAM y guarda los **primeros 16** sprites que la
    cruzan en Y. Los que están fuera de pantalla en X o son transparentes también
    ocupan hueco; los de `Y ≥ 248`, no.
 2. En cada píxel se ve el sprite **opaco de menor índice**. Donde ese es color 0 se
@@ -1189,8 +1207,8 @@ con `PRIO=1` oculta a los de índice mayor aunque a él lo tape el fondo.
 
 ##### `OVERFLOW` (`$D803` bit 6)
 
-Vale 1 cuando la línea física actual **o la anterior** llegan a **12 sprites** (con
-12 exactos también, aunque no se pierda ninguno). Leer `$D803` no lo limpia. En
+Vale 1 cuando la línea física actual **o la anterior** llegan a **16 sprites** (con
+16 exactos también, aunque no se pierda ninguno). Leer `$D803` no lo limpia. En
 VBLANK informa **solo de la línea 239**; para otra línea hay que leerlo mientras se
 dibuja. El emulador lo actualiza línea a línea, sincronizado con los ciclos de CPU.
 

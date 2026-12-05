@@ -34,7 +34,7 @@ public:
   static constexpr int V_VISIBLE = 480;
   static constexpr double FRAME_HZ = 27.0e6 / (858.0 * 525.0); // 59,94 Hz
 
-  static constexpr int NSL = 12; // sprites por línea (NSL de video_core.vhd)
+  static constexpr int NSL = 16; // sprites por línea (NSL de video_core.vhd; antes 12)
   // Init/SETUP: 4956 píxeles = 5,78 líneas; se redondea a líneas enteras.
   static constexpr int SETUP_LINEAS = 6;
 
@@ -87,6 +87,13 @@ public:
   uint8_t palette_ptr() const { return pal_ptr_; }
   // Color del trazo de la fuente ($D818): 0 = invisible, 1, 2, 3 = blanco.
   uint8_t font_color() const { return font_color_; }
+  // Tabla de scroll por línea ($D819-$D81C): control (bit0 X, bit1 Y) y valor
+  // de la tabla (eje 0 = X, 1 = Y) para la línea lógica `linea`.
+  uint8_t  line_scroll_ctrl() const { return ls_ctrl_; }
+  uint16_t line_scroll(int eje, int linea) const { return ls_tab_[eje & 1][linea & 0xFF]; }
+  // OAM sombra ($D900-$D99F) y copia pendiente ($D81D).
+  const std::array<uint8_t, 160>& oam_shadow() const { return sombra_; }
+  bool oam_commit_pending() const { return commit_pend_; }
 
   // Registros de scroll y bandas ($D804-$D812). Los necesita el depurador para
   // averiguar qué celda calcula el barrido de colisión: sin ellos no se puede
@@ -128,6 +135,18 @@ private:
   // fuente (0 = invisible, 1, 2, 3 = blanco por defecto). Es estable, como el
   // scroll, y se aplica al re-expandir (SETUP), no al escribirlo.
   uint8_t font_color_ = 3;
+  // TABLA DE SCROLL POR LÍNEA ($D819-$D81C, video_core.vhd lstab): 2 x 256
+  // entradas de 11 bits. Con la tabla de un eje activa, la línea lógica L usa
+  // ese valor en vez del scroll de su banda. El control se apaga con el reset
+  // de la placa; la tabla (BSRAM) se conserva.
+  uint8_t  ls_ctrl_ = 0;     // $D819
+  uint8_t  ls_line_ = 0;     // $D81A (avanza al escribir $D81C, satura en 255)
+  uint8_t  ls_lo_ = 0;       // $D81B
+  std::array<std::array<uint16_t, 256>, 2> ls_tab_{};
+  // OAM sombra ($D900-$D99F, lectura y escritura) y copia pedida con $D81D, que se
+  // hace al empezar el próximo VBLANK. La sombra es BSRAM: no la borra el reset.
+  std::array<uint8_t, 160> sombra_{};
+  bool     commit_pend_ = false;
   // Líneas que le quedan al setup pedido por $D816 (0 = ninguno): hasta
   // terminarlo, el core ignora las escrituras del CPU a la VRAM.
   int     setup_lineas_ = 0;

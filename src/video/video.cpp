@@ -149,7 +149,8 @@ Video::Video() {
 }
 
 bool Video::decodes(uint16_t addr) const {
-  return addr >= 0xD800 && addr <= 0xD818;
+  return (addr >= 0xD800 && addr <= 0xD81D) ||
+         (addr >= 0xD900 && addr < 0xD900 + 160);   // OAM sombra (lectura y escritura)
 }
 
 uint8_t Video::read(uint16_t addr, bool& resp) {
@@ -159,7 +160,9 @@ uint8_t Video::read(uint16_t addr, bool& resp) {
       // Se compone al leer; leer NO limpia nada (manual del core, B.5).
       return componer_status();
     case 0xD817: return setup_busy_;     // SETUP_ST
-    default: resp = false; return 0;
+    default:
+      if (addr >= 0xD900 && addr < 0xD900 + 160) return sombra_[addr - 0xD900];
+      resp = false; return 0;
   }
 }
 
@@ -222,7 +225,20 @@ void Video::write(uint16_t addr, uint8_t data, bool& resp) {
       //   nota el cambio.
       font_color_ = data & 0x03;
       break;
-    default: resp = false; break;
+    // TABLA DE SCROLL POR LÍNEA (video_bus.vhd, Fase 21)
+    case 0xD819: ls_ctrl_ = data & 0x03; break;
+    case 0xD81A: ls_line_ = data; break;
+    case 0xD81B: ls_lo_ = data; break;
+    case 0xD81C:
+      // Escribe la entrada (bit 7 = tabla Y) y LS_LINE++, saturando en 255.
+      ls_tab_[(data >> 7) & 1][ls_line_] = (uint16_t)(((data & 0x07) << 8) | ls_lo_);
+      if (ls_line_ != 0xFF) ls_line_++;
+      break;
+    case 0xD81D: commit_pend_ = true; break;   // copiar la sombra en el próximo VBLANK
+    default:
+      if (addr >= 0xD900 && addr < 0xD900 + 160) sombra_[addr - 0xD900] = data;
+      else resp = false;
+      break;
   }
 }
 
@@ -233,6 +249,13 @@ void Video::tick_frame() {
   // que el pulso dure lo mismo que en el FPGA (antes duraba 1 de cada 4
   // frames, un 25 %, y el ritmo no coincidía con el hardware).
   if (++linea_ >= H_LINES) linea_ = 0;
+  // OAM sombra: al EMPEZAR el VBLANK (v_cnt = 480, h_cnt = 0), si hay una copia
+  // pedida con $D81D y el init/setup terminó, la sombra pasa entera a la OAM
+  // (en el core son 160 ciclos de 27 MHz, antes que el barrido de colisión).
+  if (linea_ == V_VISIBLE && commit_pend_ && setup_lineas_ == 0) {
+    oam_ = sombra_;
+    commit_pend_ = false;
+  }
   // SOLID_HIT se recalcula al ENTRAR en el blanking.
   if (linea_ == V_VISIBLE) barrido_colision();
 
@@ -300,6 +323,10 @@ Video::Scroll Video::scroll() const {
     s.colision_x = s.band2_x;
     s.colision_y = s.band2_y;
   }
+  // Con la tabla por línea activa, en el blanking queda el valor de la línea
+  // 239 (el core no carga la tabla al terminar la última línea visible).
+  if (ls_ctrl_ & 1) s.colision_x = ls_tab_[0][239];
+  if (ls_ctrl_ & 2) s.colision_y = ls_tab_[1][239];
   return s;
 }
 
@@ -370,6 +397,9 @@ void Video::reset_placa() {
   band2_x_lo_ = band2_x_hi_ = band2_y_lo_ = band2_y_hi_ = 0;
   band3_x_lo_ = band3_x_hi_ = band3_y_lo_ = band3_y_hi_ = 0;
   raster0_ = raster1_ = 0xFF;
+  ls_ctrl_ = 0;   // tabla por línea apagada (la tabla en sí se conserva)
+  ls_line_ = ls_lo_ = 0;
+  commit_pend_ = false;   // la sombra (BSRAM) se conserva
   solid_hit_ = lleno_ = lleno_previo_ = false;
   linea_ = 0;
   pixeles_ = 0;
@@ -541,14 +571,18 @@ void Video::render(uint32_t* out) {
     // La imagen es de 240 líneas y el corte de banda cae entre las dos líneas
     // físicas de la línea lógica R; se toma la segunda, ya con la banda nueva.
     const int banda = bandas[py * 2 + 1];
-    const int wy = (py + scy[banda]) & 0x7FF;
+    // Tabla por línea: con la de un eje activa, la línea lógica usa su valor
+    // en vez del scroll de la banda (video_core.vhd, lstab).
+    const int lsx = (ls_ctrl_ & 1) ? ls_tab_[0][py] : scx[banda];
+    const int lsy = (ls_ctrl_ & 2) ? ls_tab_[1][py] : scy[banda];
+    const int wy = (py + lsy) & 0x7FF;
 
     Entrada lb[NSL];
     const int n = evaluar_linea(py, lb);
 
     for (int px = 0; px < W; px++) {
       // --- Fondo ---
-      const int wx = (px + scx[banda]) & 0x7FF;
+      const int wx = (px + lsx) & 0x7FF;
       const int cell = ((wy >> 3) & (MAP_H - 1)) * MAP_W + ((wx >> 3) & (MAP_W - 1));
       const uint8_t at = attrib_[cell];
       // FLIP_Y (bit 6) invierte la fila del patrón y FLIP_X (bit 5) el píxel

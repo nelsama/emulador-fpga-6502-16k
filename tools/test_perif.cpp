@@ -296,6 +296,43 @@ static void test_sid_muestras() {
   check(n > 95950 && n < 96050, "sid: 48000 muestras/s (reSIDfp redondea +-0,05 %)");
 }
 
+// OAM sombra ($D900-$D99F) y copia en el VBLANK ($D81D), como video_bus.vhd +
+// video_core.vhd: la sombra se lee, la copia espera al PRINCIPIO del próximo
+// VBLANK (el frame en curso no cambia) y pisa lo escrito por el puerto.
+static void test_oam_sombra() {
+  Maquina k({0xEA});
+  Bus& b = k.bus;
+  Video* v = b.video();
+  for (int n = 0; n < 200 && !(b.read(0xD803) & 0x10); n++) b.tick(10);   // init
+  b.write(0xD801, 0xC0);
+  for (int i = 0; i < 160; i++) { b.write(0xD800, (uint8_t)i); b.write(0xD802, 0x11); }
+  for (int i = 0; i < 160; i++) b.write((uint16_t)(0xD900 + i), (uint8_t)(i ^ 0x5A));
+  check(b.read(0xD900) == 0x5A && b.read(0xD99F) == (0x9F ^ 0x5A), "sombra: se lee lo escrito");
+  check(b.read(0xD9A0) == 0xFF, "sombra: $D9A0 fuera (bus abierto)");
+  check(v->oam()[0] == 0x11 && v->oam()[159] == 0x11, "sombra: sin $D81D no toca la OAM");
+  // Pedir la copia en la zona visible: espera al VBLANK
+  while (b.read(0xD803) & 0x80) b.tick(1);
+  for (int n = 0; n < 100; n++) b.tick(1);
+  b.write(0xD81D, 0);
+  check(v->oam_commit_pending(), "sombra: $D81D deja la copia pendiente");
+  while (!(b.read(0xD803) & 0x80)) {
+    if (v->oam()[0] != 0x11) break;
+    b.tick(1);
+  }
+  check(b.read(0xD803) & 0x80, "sombra: la OAM no cambia antes del VBLANK");
+  bool igual = true;
+  for (int i = 0; i < 160; i++)
+    if (v->oam()[i] != (uint8_t)(i ^ 0x5A)) igual = false;
+  check(igual && !v->oam_commit_pending(), "sombra: al empezar el VBLANK la OAM es la sombra");
+  // Por el puerto despues de la copia: vale hasta la siguiente copia
+  b.write(0xD800, 0); b.write(0xD801, 0xC0); b.write(0xD802, 0x33);
+  for (int n = 0; n < 2000; n++) b.tick(10);
+  check(v->oam()[0] == 0x33, "sombra: sin otra $D81D el puerto se conserva");
+  b.write(0xD81D, 0);
+  for (int n = 0; n < 2000; n++) b.tick(10);
+  check(v->oam()[0] == 0x5A, "sombra: la siguiente copia pisa lo del puerto");
+}
+
 int main() {
   std::printf("test_perif\n");
   test_cpu();
@@ -306,6 +343,7 @@ int main() {
   test_spi();
   test_reset_placa();
   test_sid_muestras();
+  test_oam_sombra();
   std::printf(fallos ? "test_perif: %d FALLOS\n" : "test_perif: OK\n", fallos);
   return fallos ? 1 : 0;
 }

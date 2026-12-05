@@ -535,12 +535,12 @@ static void test_casos_manual() {
     return true;
   };
 
-  fila_de(13, 100); pintar();
-  check(vistos(0, 11, 13), "B.6-1: 13 en línea, se ven 0-11");
+  fila_de(17, 100); pintar();
+  check(vistos(0, 15, 17), "B.6-1: 17 en línea, se ven 0-15 (core de 16 por línea)");
   poner_sprite(v, 0, 0, 248, 1, 0, 0); pintar();
-  check(vistos(1, 12, 13), "B.6-2: Y=248 no ocupa hueco");
+  check(vistos(1, 16, 17), "B.6-2: Y=248 no ocupa hueco");
   poner_sprite(v, 0, 400, 100, 1, 0x04, 0); pintar();
-  check(vistos(1, 11, 13), "B.6-3: fuera de pantalla en X ocupa hueco");
+  check(vistos(1, 15, 17), "B.6-3: fuera de pantalla en X ocupa hueco");
 
   limpiar_oam(v);
   poner_sprite(v, 0, 8, 8, 2, 0, 0);
@@ -561,18 +561,18 @@ static void test_casos_manual() {
   escribir(0x00, 64 + 1, 0x20); pintar();
   check(px(8, 8) == C1, "B.6-6: PRIO=1 sobre fondo vacío deja el sprite 0");
 
-  fila_de(11, 100); ir_a_linea(v, 200);
-  check(!ovf(), "B.6-7: 11 sprites no activan OVERFLOW");
-  fila_de(12, 100); ir_a_linea(v, 199);
+  fila_de(15, 100); ir_a_linea(v, 200);
+  check(!ovf(), "B.6-7: 15 sprites no activan OVERFLOW");
+  fila_de(16, 100); ir_a_linea(v, 199);
   check(!ovf(), "B.6-8: OVERFLOW 0 antes de la línea");
-  v.tick_frame(); check(ovf(), "B.6-8: OVERFLOW 1 con 12 exactos");
+  v.tick_frame(); check(ovf(), "B.6-8: OVERFLOW 1 con 16 exactos");
   for (int i = 0; i < 16; i++) v.tick_frame(); // 216: primera línea sin sprites
   check(ovf(), "B.6-8: OVERFLOW se arrastra una línea física");
   v.tick_frame(); check(!ovf(), "B.6-8: y luego cae");
-  pintar(); check(vistos(0, 11, 12), "B.6-8: los 12 se dibujan");
+  pintar(); check(vistos(0, 15, 16), "B.6-8: los 16 se dibujan");
   ir_a_linea(v, 482);
   check(!ovf(), "B.6-9: en VBLANK no informa de y=100");
-  fila_de(12, 232); ir_a_linea(v, 482);
+  fila_de(16, 232); ir_a_linea(v, 482);
   check(ovf(), "B.6-9: en VBLANK informa de y=239");
 
   limpiar_oam(v);
@@ -857,6 +857,82 @@ static void test_8mas8() {
         "8+8: por los pixeles transparentes de la celda PRIO se ve el sprite");
 }
 
+// 16 sprites por línea y TABLA DE SCROLL POR LÍNEA (fpga-6502-16k, Fases 21-22):
+// mismas comprobaciones que las pruebas del RTL.
+static void test_raster_y_16() {
+  Video v;
+  bool resp = false;
+  std::vector<uint32_t> frame((size_t)Video::W * Video::H, 0);
+  auto px = [&](int x, int y) { return frame[(size_t)y * Video::W + x]; };
+  auto vram = [&](uint8_t area, int d, uint8_t dato) {
+    v.write(0xD800, (uint8_t)(d & 0xFF), resp);
+    v.write(0xD801, (uint8_t)(area | ((d >> 8) & 0x07)), resp);
+    v.write(0xD802, dato, resp);
+  };
+  const uint32_t rojo = 0xFFFF0000u;
+  limpiar_atributos(v);
+  limpiar_oam(v);
+  // patrón de sprite 3 sólido (color 1) y paleta de sprite 0 color 1 = rojo
+  for (int f = 0; f < 8; f++) { vram(0xC8, 3 * 8 + f, 0xFF); vram(0xE8, 3 * 8 + f, 0x00); }
+  v.write(0xD813, 17, resp); v.write(0xD814, 0x00, resp); v.write(0xD815, 0x0F, resp);
+  for (int n : {12, 16, 20}) {
+    limpiar_oam(v);
+    for (int s = 0; s < n; s++) poner_sprite(v, s, 16 + 8 * s, 100, 3, 0x00, 0x00);
+    v.render(frame.data());
+    int c = 0;
+    for (int x = 0; x < Video::W; x++) if (px(x, 104) == rojo) c++;
+    const int esperado = 8 * (n < 16 ? n : 16);
+    char msg[80];
+    std::snprintf(msg, sizeof msg, "16/línea: %d sprites en fila -> %d píxeles", n, esperado);
+    check(c == esperado, msg);
+  }
+  limpiar_oam(v);
+
+  // Tabla X: barra roja en la columna 30 (x de mundo 240-247), X[L] = 3L mod 200
+  for (int f = 0; f < 8; f++) { vram(0x80, 0x90 * 8 + f, 0xFF); vram(0xA0, 0x90 * 8 + f, 0x00); }
+  v.write(0xD813, 1, resp); v.write(0xD814, 0x00, resp); v.write(0xD815, 0x0F, resp);
+  for (int c = 0; c < 2048; c++) vram(0x00, c, 0x20);
+  for (int r = 0; r < 32; r++) vram(0x00, r * 64 + 30, 0x90);
+  v.write(0xD81A, 0, resp);
+  for (int l = 0; l < 256; l++) {
+    const int x = (3 * l) % 200;
+    v.write(0xD81B, (uint8_t)x, resp); v.write(0xD81C, (uint8_t)(x >> 8), resp);
+  }
+  v.write(0xD819, 0x01, resp);
+  v.render(frame.data());
+  int errx = 0;
+  for (int y = 0; y < Video::H; y++) {
+    int h = -1;
+    for (int x = 0; x < Video::W && h < 0; x++) if (px(x, y) == rojo) h = x;
+    if (h != 240 - (3 * y) % 200) errx++;
+  }
+  check(errx == 0, "tabla X: cada línea desplazada su valor");
+
+  // Tabla Y: barra roja en la fila 5 (y de mundo 40-47), Y[L] = 7L mod 256
+  for (int r = 0; r < 32; r++) vram(0x00, r * 64 + 30, 0x20);
+  for (int c = 0; c < 64; c++) vram(0x00, 5 * 64 + c, 0x90);
+  v.write(0xD81A, 0, resp);
+  for (int l = 0; l < 256; l++) {
+    const int y = (7 * l) % 256;
+    v.write(0xD81B, (uint8_t)y, resp); v.write(0xD81C, (uint8_t)(0x80 | (y >> 8)), resp);
+  }
+  v.write(0xD819, 0x02, resp);
+  v.render(frame.data());
+  int erry = 0;
+  for (int y = 0; y < Video::H; y++) {
+    const bool roja = px(0, y) == rojo;
+    const bool esperada = (((y + (7 * y) % 256) % 256) / 8) == 5;
+    if (roja != esperada) erry++;
+  }
+  check(erry == 0, "tabla Y: cada línea muestra su fila de mundo");
+  check(v.line_scroll(0, 3) == 9 && v.line_scroll(1, 3) == 21, "tabla: X e Y por separado");
+
+  // Apagada: vuelve el scroll de siempre (la barra de la fila 5 en y = 40-47)
+  v.write(0xD819, 0x00, resp);
+  v.render(frame.data());
+  check(px(0, 44) == rojo && px(0, 50) != rojo, "tabla apagada: scroll normal");
+}
+
 int main() {
   std::printf("test_video: Core de Video\n");
   test_paleta_satura();
@@ -873,6 +949,7 @@ int main() {
   test_font_color();
   test_256_patrones();
   test_512_tiles();
+  test_raster_y_16();
   test_8mas8();
   if (fallos) {
     std::printf("test_video: %d FALLOS\n", fallos);
