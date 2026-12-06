@@ -49,7 +49,7 @@ Y abre en el navegador **<http://localhost:8080>** para ver el vídeo en vivo.
 | SD / SPI | ✅ | protocolo SD completo, FAT16/FAT32 con carpetas y archivos de hasta 4 MB (como el monitor v3.7.0: `PLOAD` los lleva a la PSRAM) |
 | Timer / RTC | ✅ | contadores con latch, 6.75 MHz |
 | SID 6581 | ✅ | **reSIDfp** (VICE), reloj 27 MHz/28 |
-| Core de Vídeo | ✅ | 512 tiles (2 bancos) con flips y prioridad de celda, sprites (256 patrones, 16 por línea), 8+8 paletas, scroll por bandas y tabla por línea, OAM sombra, IRQ de VBLANK y de línea, colisión sprite↔sprite, fundido |
+| Core de Vídeo | ✅ | 512 tiles (2 bancos) con flips y prioridad de celda, sprites (256 patrones, 16 por línea), 8+8 paletas, scroll por bandas y tabla por línea, OAM sombra, IRQ de VBLANK y de línea, colisión sprite↔sprite, fundido. Pinta línea a línea al paso del barrido, así que se ven los cambios de paleta, OAM o scroll hechos a mitad de pantalla |
 | Multiplicador/divisor | ✅ | `$C050-$C05F`, 16×16 y 16/16 con o sin signo, como `math_unit.vhd` |
 | Bancos de PSRAM | ✅ | 4 MB: ventana de 4 KB en `$E000-$EFFF` y puerto `$C060-$C067`, como `bank_unit.vhd` |
 | GPIO | ✅ | joystick Atari (puerto 1) + 6 LEDs (puerto 2) |

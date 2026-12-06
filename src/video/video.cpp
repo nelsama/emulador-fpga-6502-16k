@@ -259,6 +259,23 @@ void Video::tick_frame() {
   // que el pulso dure lo mismo que en el FPGA (antes duraba 1 de cada 4
   // frames, un 25 %, y el ritmo no coincidía con el hardware).
   if (++linea_ >= H_LINES) linea_ = 0;
+  // Pintado por línea: la línea lógica py sale en las físicas 2py y 2py+1; se
+  // pinta al empezar la segunda (la misma que toma render_inmediato), con el
+  // estado de ese momento. La banda de raster avanza como en calcular_bandas.
+  if (linea_ == 0) banda_viva_ = (raster0_ == 0xFF) ? 1 : 0;
+  if (linea_ < V_VISIBLE) {
+    if (linea_ & 1) {
+      if (fb_trabajo_.empty()) fb_trabajo_.resize((size_t)W * H);
+      pintar_linea(linea_ >> 1, banda_viva_, &fb_trabajo_[(size_t)(linea_ >> 1) * W]);
+    }
+    const int y = linea_ >> 1;
+    if (banda_viva_ == 0 && y >= raster0_) banda_viva_ = 1;
+    else if (banda_viva_ == 1 && raster1_ != 0xFF && y >= raster1_) banda_viva_ = 2;
+  } else if (linea_ == V_VISIBLE && !fb_trabajo_.empty()) {
+    fb_listo_.swap(fb_trabajo_);              // frame completo
+    if (fb_trabajo_.empty()) fb_trabajo_.resize((size_t)W * H);
+    hay_frame_ = true;
+  }
   // Colisión sprite<->sprite del frame que acaba de salir: con el OAM que se
   // dibujó, antes de la copia de la sombra.
   if (linea_ == V_VISIBLE) barrido_spr_spr();
@@ -607,91 +624,103 @@ int Video::evaluar_linea(int py, Entrada* lb) const {
   return n;
 }
 
-void Video::render(uint32_t* out) {
-  // Se pinta leyendo la VRAM VIVA, igual que el video_core.vhd, que direcciona
-  // la celda de cada pixel mientras recorre la línea de barrido.
-  //
-  // Antes se copiaba todo el estado a una instantánea (_snapshot_) al entrar
-  // aquí. Eso evitaba frames rasgados, pero rompía las escrituras DOBLES del
-  // 6502: en un RMW el chip escribe primero el valor VIEJO y luego el nuevo.
-  // Con la copia, la escritura vieja ganaba el frame entero y el efecto se
-  // veía invertido (p. ej. Pac-Man: la power pellet nunca desaparecía).
-  //
-  // En el hardware real no hay carrera posible: el juego espera el VBLANK
-  // antes de tocar la VRAM (vc_wait_vblank en la lib del juego).
+// Una línea lógica con el estado de AHORA: VRAM, paletas, OAM y scroll vivos,
+// igual que el video_core.vhd, que direcciona la celda de cada píxel mientras
+// recorre la línea de barrido. Modelo de referencia del manual del core, B.4.
+void Video::pintar_linea(int py, int banda, uint32_t* fila) const {
   const Scroll s = scroll();
   const int scx[3] = {s.band2_x, s.x, s.band3_x};
   const int scy[3] = {s.band2_y, s.y, s.band3_y};
+  // BG_COLOR = paleta de fondo entrada 15.
+  const uint32_t bg_color = rgb444_to_rgba(pal_[15]);
+  // Tabla por línea: con la de un eje activa, la línea lógica usa su valor
+  // en vez del scroll de la banda (video_core.vhd, lstab).
+  const int lsx = (ls_ctrl_ & 1) ? ls_tab_[0][py] : scx[banda];
+  const int lsy = (ls_ctrl_ & 2) ? ls_tab_[1][py] : scy[banda];
+  const int wy = (py + lsy) & 0x7FF;
+
+  Entrada lb[NSL];
+  const int n = evaluar_linea(py, lb);
+
+  for (int px = 0; px < W; px++) {
+    // --- Fondo ---
+    const int wx = (px + lsx) & 0x7FF;
+    const int cell = ((wy >> 3) & (MAP_H - 1)) * MAP_W + ((wx >> 3) & (MAP_W - 1));
+    const uint8_t at = attrib_[cell];
+    // FLIP_Y (bit 6) invierte la fila del patrón y FLIP_X (bit 5) el píxel
+    // dentro de la fila (video_core.vhd: row_f y bitidx_f).
+    const int frow = (at & 0x40) ? 7 - (wy & 7) : (wy & 7);
+    // BANK1 (bit 3 del atributo): noveno bit del tile, tiles 256-511.
+    const int word = (((at & 0x08) ? 256 : 0) + tilemap_[cell]) * 16 + frow * 2;
+    const int bit = (at & 0x20) ? (wx & 7) : 7 - (wx & 7);
+    const uint8_t bc = (uint8_t)((((fgpat_[word + 1] >> bit) & 1) << 1) |
+                                 ((fgpat_[word] >> bit) & 1));
+
+    // --- Sprite: el OPACO de menor índice que cubre el píxel ---
+    const Entrada* pick = nullptr;
+    uint8_t sc = 0;
+    for (int k = 0; k < n; k++) {
+      int d = px - lb[k].x; // sin envoltura horizontal
+      if (d < 0 || d >= (lb[k].scale2x ? 16 : 8)) continue;
+      if (lb[k].scale2x) d >>= 1;
+      if (lb[k].flip_x) d = 7 - d;
+      sc = (uint8_t)((((lb[k].p1 >> (7 - d)) & 1) << 1) |
+                     ((lb[k].p0 >> (7 - d)) & 1));
+      if (sc) {
+        pick = &lb[k];
+        break;
+      }
+    }
+
+    // PRIO de CELDA (bit 7 del atributo): un píxel opaco de esa celda gana a
+    // cualquier sprite, aunque el sprite tenga PRIO=0.
+    // PRIO del sprite: es el del sprite ELEGIDO; uno opaco con PRIO=1 oculta
+    // a los de índice mayor aunque a él lo tape el fondo.
+    uint32_t pixel = bg_color;
+    if (bc && (at & 0x80))
+      pixel = rgb444_to_rgba(pal_[pal_index(0, at, bc)]);
+    else if (pick && (!pick->prio || bc == 0))
+      pixel = rgb444_to_rgba(pal_[entrada_spr(pick->pal, sc)]);
+    else if (bc)
+      pixel = rgb444_to_rgba(pal_[pal_index(0, at, bc)]);
+    fila[px] = pixel;
+  }
+}
+
+// La imagen entera con el estado de ahora, sin barrido.
+//
+// Se lee la VRAM VIVA. Antes se copiaba todo el estado a una instantánea
+// (_snapshot_) al entrar aquí. Eso evitaba frames rasgados, pero rompía las
+// escrituras DOBLES del 6502: en un RMW el chip escribe primero el valor VIEJO
+// y luego el nuevo. Con la copia, la escritura vieja ganaba el frame entero y
+// el efecto se veía invertido (p. ej. Pac-Man: la power pellet nunca
+// desaparecía).
+void Video::render_inmediato(uint32_t* out) {
   std::array<uint8_t, V_VISIBLE> bandas;
   int fin = 1;
   calcular_bandas(bandas, fin);
+  // La imagen es de 240 líneas y el corte de banda cae entre las dos líneas
+  // físicas de la línea lógica R; se toma la segunda, ya con la banda nueva.
+  for (int py = 0; py < H; py++) pintar_linea(py, bandas[py * 2 + 1], &out[py * W]);
+  const size_t n = (size_t)W * H;
+  if (last_frame_.size() != n) last_frame_.resize(n);
+  std::memcpy(last_frame_.data(), out, n * sizeof(uint32_t));
+}
 
-  // BG_COLOR = paleta de fondo entrada 15.
-  const uint32_t bg_color = rgb444_to_rgba(pal_[15]);
-
-  // Modelo de referencia del manual del core, B.4.
-  for (int py = 0; py < H; py++) {
-    // La imagen es de 240 líneas y el corte de banda cae entre las dos líneas
-    // físicas de la línea lógica R; se toma la segunda, ya con la banda nueva.
-    const int banda = bandas[py * 2 + 1];
-    // Tabla por línea: con la de un eje activa, la línea lógica usa su valor
-    // en vez del scroll de la banda (video_core.vhd, lstab).
-    const int lsx = (ls_ctrl_ & 1) ? ls_tab_[0][py] : scx[banda];
-    const int lsy = (ls_ctrl_ & 2) ? ls_tab_[1][py] : scy[banda];
-    const int wy = (py + lsy) & 0x7FF;
-
-    Entrada lb[NSL];
-    const int n = evaluar_linea(py, lb);
-
-    for (int px = 0; px < W; px++) {
-      // --- Fondo ---
-      const int wx = (px + lsx) & 0x7FF;
-      const int cell = ((wy >> 3) & (MAP_H - 1)) * MAP_W + ((wx >> 3) & (MAP_W - 1));
-      const uint8_t at = attrib_[cell];
-      // FLIP_Y (bit 6) invierte la fila del patrón y FLIP_X (bit 5) el píxel
-      // dentro de la fila (video_core.vhd: row_f y bitidx_f).
-      const int fila = (at & 0x40) ? 7 - (wy & 7) : (wy & 7);
-      // BANK1 (bit 3 del atributo): noveno bit del tile, tiles 256-511.
-      const int word = (((at & 0x08) ? 256 : 0) + tilemap_[cell]) * 16 + fila * 2;
-      const int bit = (at & 0x20) ? (wx & 7) : 7 - (wx & 7);
-      const uint8_t bc = (uint8_t)((((fgpat_[word + 1] >> bit) & 1) << 1) |
-                                   ((fgpat_[word] >> bit) & 1));
-
-      // --- Sprite: el OPACO de menor índice que cubre el píxel ---
-      const Entrada* pick = nullptr;
-      uint8_t sc = 0;
-      for (int k = 0; k < n; k++) {
-        int d = px - lb[k].x; // sin envoltura horizontal
-        if (d < 0 || d >= (lb[k].scale2x ? 16 : 8)) continue;
-        if (lb[k].scale2x) d >>= 1;
-        if (lb[k].flip_x) d = 7 - d;
-        sc = (uint8_t)((((lb[k].p1 >> (7 - d)) & 1) << 1) |
-                       ((lb[k].p0 >> (7 - d)) & 1));
-        if (sc) {
-          pick = &lb[k];
-          break;
-        }
-      }
-
-      // PRIO de CELDA (bit 7 del atributo): un píxel opaco de esa celda gana a
-      // cualquier sprite, aunque el sprite tenga PRIO=0.
-      // PRIO del sprite: es el del sprite ELEGIDO; uno opaco con PRIO=1 oculta
-      // a los de índice mayor aunque a él lo tape el fondo.
-      uint32_t pixel = bg_color;
-      if (bc && (at & 0x80))
-        pixel = rgb444_to_rgba(pal_[pal_index(0, at, bc)]);
-      else if (pick && (!pick->prio || bc == 0))
-        pixel = rgb444_to_rgba(pal_[entrada_spr(pick->pal, sc)]);
-      else if (bc)
-        pixel = rgb444_to_rgba(pal_[pal_index(0, at, bc)]);
-      out[py * W + px] = pixel;
-    }
+// El último frame que pintó el barrido (tick_frame), línea a línea y cada una
+// con el estado de su momento, como el hardware: se ven los cambios hechos a
+// mitad de pantalla (paletas, OAM o scroll desde la IRQ de línea). Sin barrido
+// todavía (pruebas que no llaman a tick_cpu), la imagen de ahora.
+void Video::render(uint32_t* out) {
+  if (!hay_frame_) {
+    render_inmediato(out);
+    return;
   }
-
-  // Guarda lo que se acaba de pintar: es el frame que salio por pantalla, y es
-  // lo que sirve /screen.png. 320x240x4 = 300 KB, una copia que el compilador
+  // Guarda lo que se devuelve: es el frame que salió por pantalla, y es lo
+  // que sirve /screen.png. 320x240x4 = 300 KB, una copia que el compilador
   // vectoriza (<0,1 ms).
   const size_t n = (size_t)W * H;
+  std::memcpy(out, fb_listo_.data(), n * sizeof(uint32_t));
   if (last_frame_.size() != n) last_frame_.resize(n);
   std::memcpy(last_frame_.data(), out, n * sizeof(uint32_t));
 }

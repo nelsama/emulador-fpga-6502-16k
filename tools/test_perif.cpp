@@ -418,7 +418,7 @@ static void test_fase24() {
   for (int n = 0; n < 200 && !(b.read(0xD803) & 0x10); n++) b.tick(10);   // init
   b.write(0xD813, 15); b.write(0xD814, 0xC4); b.write(0xD815, 0x08);     // BG_COLOR = $8C4
   std::vector<uint32_t> fb(Video::W * Video::H);
-  auto px = [&]() { v->render(fb.data()); return fb[200 * Video::W + 300]; };
+  auto px = [&]() { v->render_inmediato(fb.data()); return fb[200 * Video::W + 300]; };
   auto frame = [&]() { for (int n = 0; n < 6000; n++) b.tick(10); };
   check(px() == 0xFF88CC44u, "fade: 0 = color normal");
   b.write(0xD825, 0x08);

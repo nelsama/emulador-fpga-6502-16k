@@ -60,12 +60,15 @@ public:
   // Botón de reset de la placa: relanza el init de arranque (tabla del manual B.3).
   void reset_placa();
 
-  // Genera la imagen (RGBA8888 / 320x240) en el buffer del llamador.
-  //
-  // Se lee la VRAM VIVA, como el video_core.vhd (que direcciona la celda en
-  // cada línea de barrido). Ver el comentario de render() en video.cpp para el
-  // razonamiento: congelar la VRAM rompía las escrituras dobles del 6502.
+  // Devuelve la imagen (RGBA8888 / 320x240) en el buffer del llamador: el
+  // último frame COMPLETO que salió por el barrido. Cada línea se pinta en el
+  // momento en que el barrido pasa por ella (tick_frame), con la VRAM, las
+  // paletas, la OAM y el scroll de ese instante, como el video_core.vhd: así
+  // se ven los cambios a mitad de pantalla (IRQ de línea). Antes del primer
+  // frame completo (p. ej. sin tick_cpu) pinta el estado de ahora entero.
   void render(uint32_t* out);
+  // Pinta ya la imagen entera con el estado de ahora (sin barrido).
+  void render_inmediato(uint32_t* out);
 
   // Último frame RENDERIZADO (no la VRAM de ahora): es lo que salió por
   // pantalla. Lo usa el depurador para que /screen.png muestre lo que de
@@ -201,6 +204,12 @@ private:
   // Último frame renderizado (320x240 RGBA8888).
   std::vector<uint32_t> last_frame_;
 
+  // Pintado por línea: el frame en curso y el último completo (se
+  // intercambian al empezar el VBLANK), y la banda de raster del barrido.
+  std::vector<uint32_t> fb_trabajo_, fb_listo_;
+  bool    hay_frame_ = false;
+  uint8_t banda_viva_ = 1;
+
   // Plano 0 retenido al escribir la fila (manual del core, B.3): uno por banco.
   uint8_t plano0_fondo_ = 0;
   uint8_t plano0_sprite_ = 0;
@@ -216,6 +225,8 @@ private:
 
   // Helpers
   int evaluar_linea(int py, Entrada* lb) const;
+  // Pinta la línea lógica py (320 píxeles en fila) con la banda dada.
+  void pintar_linea(int py, int banda, uint32_t* fila) const;
   void calcular_bandas(std::array<uint8_t, V_VISIBLE>& bandas, int& fin) const;
   uint8_t componer_status() const;
   void write_vram(uint8_t lo, uint8_t hi, uint8_t data);

@@ -423,8 +423,8 @@ static void test_scroll_vertical_ancho() {
 
   const size_t n = (size_t)Video::W * Video::H;
   std::vector<uint32_t> fa(n), fb(n);
-  a.render(fa.data());
-  b.render(fb.data());
+  a.render_inmediato(fa.data());
+  b.render_inmediato(fb.data());
   check(fa == fb, "scroll_y: 260 y 4 dibujan lo mismo");
 
   // Y con 2047 (máximo del registro): equivale a 2047 & 0xFF = 255, porque
@@ -434,8 +434,8 @@ static void test_scroll_vertical_ancho() {
   b.write(0xD806, 255, resp);
   b.write(0xD807, 0, resp);
   std::vector<uint32_t> fc(n), fd(n);
-  a.render(fc.data());
-  b.render(fd.data());
+  a.render_inmediato(fc.data());
+  b.render_inmediato(fd.data());
   check(fc == fd, "scroll_y: 2047 y 255 dibujan lo mismo");
 }
 
@@ -473,7 +473,7 @@ static void test_sprites_line_buffer() {
   const int x0 = 0, y0 = 0;
   poner_sprite(v, 0, x0, y0, 1, 0x00, 0x00);  // índice menor, tile 1
   poner_sprite(v, 1, x0, y0, 1, 0x00, 0x00);  // índice mayor, mismo sitio
-  v.render(frame.data());
+  v.render_inmediato(frame.data());
   const uint32_t con_dos = frame[0];
 
   // Con solo el sprite 1 el píxel debe salir IDÉNTICO: el sprite 0 es el que
@@ -481,7 +481,7 @@ static void test_sprites_line_buffer() {
   // se pinte encima, que antes lo hacía con otro tile/color).
   limpiar_oam(v);
   poner_sprite(v, 1, x0, y0, 1, 0x00, 0x00);
-  v.render(frame.data());
+  v.render_inmediato(frame.data());
   check(frame[0] == con_dos, "sprites: el índice menor manda (el 1 no tapa al 0)");
 
   // Y lo que NO debe pasar: que el sprite de índice mayor tape al menor.
@@ -489,11 +489,11 @@ static void test_sprites_line_buffer() {
   limpiar_oam(v);
   poner_sprite(v, 0, x0, y0, 1, 0x00, 0x00);  // lleno
   poner_sprite(v, 1, x0, y0, 0, 0x00, 0x00);  // vacío (transparente)
-  v.render(frame.data());
+  v.render_inmediato(frame.data());
   const uint32_t solo_0 = frame[0];
   limpiar_oam(v);
   poner_sprite(v, 0, x0, y0, 1, 0x00, 0x00);
-  v.render(frame.data());
+  v.render_inmediato(frame.data());
   check(frame[0] == solo_0,
         "sprites: uno transparente de índice mayor no borra al de índice menor");
 }
@@ -523,7 +523,7 @@ static void test_casos_manual() {
     escribir(0x80, 8 + fila, 0xFF);  escribir(0xA0, 8 + fila, 0); // tile 1
   }
   auto px = [&](int x, int y) { return f[(size_t)y * Video::W + x]; };
-  auto pintar = [&] { v.render(f.data()); };
+  auto pintar = [&] { v.render_inmediato(f.data()); };
   auto fila_de = [&](int n, int y) {
     limpiar_oam(v);
     for (int i = 0; i < n; i++) poner_sprite(v, i, i * 10, y, 1, 0, 0);
@@ -614,7 +614,7 @@ static void test_bandas() {
   v.write(0xD80E, 100, resp); // solo banda inferior, en 100 (no múltiplo de 8)
   v.write(0xD80F, 8, resp);   // con scroll 8: la columna 1 pasa a x = 0
   std::vector<uint32_t> f((size_t)Video::W * Video::H, 0);
-  v.render(f.data());
+  v.render_inmediato(f.data());
   check(f[99 * Video::W] == 0xFF4488CC, "bandas: la 99 sigue en la media");
   check(f[100 * Video::W] == 0xFF0000AA, "bandas: la 100 ya es la inferior");
   check(v.scroll().colision_x == 8, "bandas: la colisión usa la inferior sin superior");
@@ -706,13 +706,13 @@ static void test_256_patrones() {
   limpiar_atributos(v);
   limpiar_oam(v);
   poner_sprite(v, 0, 0, 0, 100, 0x00, 0x00);
-  v.render(frame.data());
+  v.render_inmediato(frame.data());
   const uint32_t con100 = frame[0];
   poner_sprite(v, 0, 0, 0, 36, 0x00, 0x00);
-  v.render(frame.data());
+  v.render_inmediato(frame.data());
   const uint32_t con36 = frame[0];
   poner_sprite(v, 0, 0, 0, 228, 0x00, 0x00);
-  v.render(frame.data());
+  v.render_inmediato(frame.data());
   const uint32_t con228 = frame[0];
   check(con100 != con36, "256: TILE 100 se dibuja con su patrón");
   check(con228 != con100, "256: TILE 228 es su propio patrón (no el 100)");
@@ -759,7 +759,7 @@ static void test_512_tiles() {
 
   celda(0, 0x90, 0x00);             // banco 0, paleta 0
   celda(1, 0x90, 0x08);             // banco 1 (BANK1), paleta 0
-  v.render(frame.data());
+  v.render_inmediato(frame.data());
   check(frame[0] == a_rgba(v.palette()[1]), "512: celda del banco 0 usa su patrón");
   check(frame[8] == a_rgba(v.palette()[2]), "512: celda BANK1 usa el patrón del banco 1");
 
@@ -822,7 +822,7 @@ static void test_8mas8() {
   set_pal(37, 0xF00);
   set_pal(47, 0x0F0);                     // fondo 7, color 3: no es BG_COLOR
   vram(0x40, 0, 0x05);
-  v.render(frame.data());
+  v.render_inmediato(frame.data());
   check(px(0, 0) == rgba(0xF00), "8+8: paleta de fondo 5 = entrada 37");
   check(v.palette()[15] == BG, "8+8: escribir la entrada 47 no toca BG_COLOR");
   check(px(1, 0) == rgba(BG), "8+8: el fondo vacio sigue siendo BG_COLOR");
@@ -830,7 +830,7 @@ static void test_8mas8() {
   vram(0x40, 1, 0x05 | 0x20);             // FLIP_X
   vram(0x40, 2, 0x05 | 0x40);             // FLIP_Y
   vram(0x40, 3, 0x05 | 0x60);             // FLIP_X + FLIP_Y
-  v.render(frame.data());
+  v.render_inmediato(frame.data());
   check(px(8, 0) == rgba(BG) && px(15, 0) == rgba(0xF00), "8+8: FLIP_X del tile");
   check(px(16, 0) == rgba(BG) && px(16, 7) == rgba(0xF00), "8+8: FLIP_Y del tile");
   check(px(24, 0) == rgba(BG) && px(31, 7) == rgba(0xF00), "8+8: FLIP_X + FLIP_Y");
@@ -847,12 +847,12 @@ static void test_8mas8() {
   poner_sprite(v, 0, 0, 16, 5, 0x09, 0x00);
   poner_sprite(v, 1, 8, 16, 5, 0x09, 0x00);
   poner_sprite(v, 2, 16, 16, 5, 0x09, 0x00);
-  v.render(frame.data());
+  v.render_inmediato(frame.data());
   check(px(3, 18) == rgba(0x00F), "8+8: paleta de sprite 5 (FLAGS bit 3); tapa la celda normal");
   check(px(11, 18) == rgba(0xF00), "8+8: PRIO de celda: el tile tapa al sprite");
   check(px(19, 18) == rgba(0x00F), "8+8: el sprite se ve sobre el fondo vacio");
   vram(0x00, 2 * 64 + 1, 1);              // celda PRIO con el tile 1: solo (0,0) opaco
-  v.render(frame.data());
+  v.render_inmediato(frame.data());
   check(px(8, 16) == rgba(0xF00) && px(9, 16) == rgba(0x00F),
         "8+8: por los pixeles transparentes de la celda PRIO se ve el sprite");
 }
@@ -878,7 +878,7 @@ static void test_raster_y_16() {
   for (int n : {12, 16, 20}) {
     limpiar_oam(v);
     for (int s = 0; s < n; s++) poner_sprite(v, s, 16 + 8 * s, 100, 3, 0x00, 0x00);
-    v.render(frame.data());
+    v.render_inmediato(frame.data());
     int c = 0;
     for (int x = 0; x < Video::W; x++) if (px(x, 104) == rojo) c++;
     const int esperado = 8 * (n < 16 ? n : 16);
@@ -899,7 +899,7 @@ static void test_raster_y_16() {
     v.write(0xD81B, (uint8_t)x, resp); v.write(0xD81C, (uint8_t)(x >> 8), resp);
   }
   v.write(0xD819, 0x01, resp);
-  v.render(frame.data());
+  v.render_inmediato(frame.data());
   int errx = 0;
   for (int y = 0; y < Video::H; y++) {
     int h = -1;
@@ -917,7 +917,7 @@ static void test_raster_y_16() {
     v.write(0xD81B, (uint8_t)y, resp); v.write(0xD81C, (uint8_t)(0x80 | (y >> 8)), resp);
   }
   v.write(0xD819, 0x02, resp);
-  v.render(frame.data());
+  v.render_inmediato(frame.data());
   int erry = 0;
   for (int y = 0; y < Video::H; y++) {
     const bool roja = px(0, y) == rojo;
@@ -929,7 +929,7 @@ static void test_raster_y_16() {
 
   // Apagada: vuelve el scroll de siempre (la barra de la fila 5 en y = 40-47)
   v.write(0xD819, 0x00, resp);
-  v.render(frame.data());
+  v.render_inmediato(frame.data());
   check(px(0, 44) == rojo && px(0, 50) != rojo, "tabla apagada: scroll normal");
 }
 
