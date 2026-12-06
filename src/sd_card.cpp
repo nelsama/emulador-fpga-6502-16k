@@ -119,8 +119,9 @@ void SdCardImpl::flush_sector(uint32_t sector) {
 //  FAT16/FAT32 (el formato del monitor desde la v3.0.0)
 // ---------------------------------------------------------------------------
 //  Igual que el monitor: primera particion del MBR (o la imagen entera si no
-//  tiene MBR), solo el directorio raiz, nombres 8.3 y archivos de hasta
-//  65535 bytes. Las imagenes nuevas se crean con MBR y una particion FAT16 en
+//  tiene MBR), solo el directorio raiz, nombres 8.3 y archivos de hasta 4 MB
+//  (LOAD lee 65535 bytes; PLOAD, v3.7.0, todo). Las imagenes nuevas se crean
+//  con MBR y una particion FAT16 en
 //  el sector 2048, como un PC.
 // ---------------------------------------------------------------------------
 
@@ -422,8 +423,7 @@ bool SdCardImpl::leer_archivo(const std::string& nombre_in,
   auto* self = const_cast<SdCardImpl*>(this);
   uint8_t* e = self->buscar(nombre, nullptr);
   if (!e) return fallo("no existe");
-  uint32_t bytes = get32(e + 28);
-  if (bytes > 0xFFFF) bytes = 0xFFFF;  // como el monitor
+  const uint32_t bytes = get32(e + 28);   // entero (PLOAD lee mas de 64 KB)
   datos->clear();
   for (uint32_t c : cadena(primer_cluster(e))) {
     const size_t off = (size_t)cluster_to_sector(c) * 512;
@@ -463,8 +463,9 @@ bool SdCardImpl::agregar_archivo(const std::string& nombre_in,
 
   const std::string nombre = normalizar_nombre(nombre_in);
   if (nombre.empty()) return fallo("nombre no valido (formato 8.3)");
-  // El monitor solo maneja archivos de 16 bits.
-  if (datos.size() > 0xFFFF) return fallo("archivo demasiado grande (max. 65535 bytes)");
+  // LOAD del monitor lee hasta 65535 bytes; PLOAD (v3.7.0) lleva archivos
+  // enteros a la PSRAM de 4 MB.
+  if (datos.size() > (4u << 20)) return fallo("archivo demasiado grande (max. 4 MB)");
   if (hay_carpeta(nombre)) return fallo("ya hay una carpeta con ese nombre");
 
   // Entrada: la del archivo del mismo nombre (se sustituye, como SAVE del

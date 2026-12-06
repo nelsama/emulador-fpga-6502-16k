@@ -161,8 +161,12 @@ static void test_sd() {
   {
     SdCardImpl sd;
     check(sd.open(img, 1), "sd: crea la imagen");
-    check(!sd.agregar_archivo("G.BIN", std::vector<uint8_t>(70000), &err),
-          "sd: rechaza mas de 65535 bytes");
+    // Mas de 64 KB si (PLOAD del monitor v3.7.0 los lleva a la PSRAM), mas
+    // de 4 MB no.
+    check(!sd.agregar_archivo("G.BIN", std::vector<uint8_t>((4u << 20) + 1), &err),
+          "sd: rechaza mas de 4 MB");
+    check(sd.agregar_archivo("G.BIN", std::vector<uint8_t>(70000, 7), &err) &&
+          sd.borrar_archivo("G.BIN", &err), "sd: acepta 70000 bytes");
     check(sd.agregar_archivo("A.BIN", std::vector<uint8_t>(3000, 1), &err), "sd: agrega");
     const uint32_t libre = sd.espacio_libre();
     // 2900 bytes ocupan los mismos clusters que 3000 (open(img, 1) crea el
