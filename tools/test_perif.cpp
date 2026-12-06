@@ -9,6 +9,7 @@
 #include "bus.h"
 #include "cpu_6502.h"
 #include "gpio_uart.h"
+#include "psram_bank.h"
 #include "ram_rom.h"
 #include "sd_card.h"
 #include "sid.h"
@@ -430,6 +431,33 @@ static void test_fase24() {
   check(v->fade() == 0 && px() == 0xFF88CC44u, "fade: el reset vuelve a 0");
 }
 
+// Fase 25: bancos de PSRAM (ventana $E000-$EFFF y puerto $C063-$C067).
+static void test_fase25() {
+  Maquina k({0xEA});
+  Bus& b = k.bus;
+  check(b.read(0xC060) == 8 && b.read(0xC061) == 0, "bancos: la ventana arranca en el banco 8");
+  b.write(0xE000, 0x77);
+  check(b.psram()->fis(0x8000) == 0x77, "bancos: banco 8 = $008000");
+  b.write(0xC060, 0xE8); b.write(0xC061, 0xFF);           // banco 1000 (10 bits)
+  check(b.read(0xC061) == 3, "bancos: WIN_HI tiene 2 bits");
+  b.write(0xE123, 0x22);
+  check(b.psram()->fis(1000u * 4096 + 0x123) == 0x22, "bancos: la ventana escribe en el banco 1000");
+  check(b.read(0xDFFF) == 0xFF && b.read(0xF123) == 0xFF, "bancos: la ventana es solo $E000-$EFFF");
+  b.write(0xC063, 0x23); b.write(0xC064, 0x81); b.write(0xC065, 0x3E);   // 1000*4096+$123 = $3E8123
+  check(b.read(0xC067) == 0x22 && b.read(0xC067) == 0x22, "bancos: PEEK lee sin avanzar");
+  check(b.read(0xC066) == 0x22 && b.read(0xC063) == 0x24, "bancos: DATA avanza el puntero");
+  b.write(0xC063, 0xFF); b.write(0xC064, 0xFF); b.write(0xC065, 0xFF);
+  b.write(0xC066, 0x5A);
+  check(b.read(0xC065) == 0 && b.read(0xC064) == 0 && b.read(0xC063) == 0 &&
+        b.psram()->fis(0x3FFFFF) == 0x5A, "bancos: el puntero da la vuelta en 4 MB");
+  b.write(0x0900, 0x99);
+  b.write(0xC063, 0x00); b.write(0xC064, 0x09); b.write(0xC065, 0);
+  check(b.read(0xC066) == 0x99, "bancos: el puerto ve la RAM normal en $0900");
+  b.reset_placa();
+  check(b.read(0xC060) == 8 && b.read(0xE000) == 0x77 && b.read(0xC063) == 0,
+        "bancos: el reset vuelve al banco 8 y al puntero 0");
+}
+
 int main() {
   std::printf("test_perif\n");
   test_cpu();
@@ -443,6 +471,7 @@ int main() {
   test_oam_sombra();
   test_fase23();
   test_fase24();
+  test_fase25();
   std::printf(fallos ? "test_perif: %d FALLOS\n" : "test_perif: OK\n", fallos);
   return fallos ? 1 : 0;
 }

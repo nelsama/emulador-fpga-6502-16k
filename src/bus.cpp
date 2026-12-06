@@ -2,6 +2,7 @@
 
 #include "gpio_uart.h"
 #include "math_unit.h"
+#include "psram_bank.h"
 #include "ram_rom.h"
 #include "sid.h"
 #include "spi_sd.h"
@@ -18,6 +19,7 @@ Bus::Bus() {
   auto tm  = std::make_unique<Timer>();
   auto ua  = std::make_unique<Uart>();
   auto mu  = std::make_unique<MathUnit>();
+  auto pb  = std::make_unique<PsramBank>(ram.get());
 
   ram_rom_ = ram.get();
   video_   = vid.get();
@@ -27,7 +29,9 @@ Bus::Bus() {
   timer_   = tm.get();
   uart_    = ua.get();
   math_    = mu.get();
+  psram_   = pb.get();
 
+  devices_.push_back(std::move(pb));
   devices_.push_back(std::move(ram));
   devices_.push_back(std::move(vid));
   devices_.push_back(std::move(s));
@@ -85,4 +89,5 @@ void Bus::reset_placa() {
   sid_->reset();
   video_->reset_placa();
   math_->reset();
+  psram_->reset();
 }

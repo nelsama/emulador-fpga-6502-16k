@@ -13,7 +13,8 @@
 // Mapa de memoria (coincide con Data_bus_mux.vhd):
 //   $0000-$7FFF  RAM 32 KB
 //   $8000-$BFFF  ROM 16 KB
-//   $C000-$C0FF  GPIO + I2C + UART + Timer + SPI + mul/div ($C050-$C05F)
+//   $C000-$C0FF  GPIO + I2C + UART + Timer + SPI + mul/div ($C050-$C05F) + bancos de PSRAM ($C060-$C06F)
+//   $E000-$EFFF  Ventana de 4 KB a la PSRAM de 4 MB (Fase 25)
 //   $D400-$D41F  SID 6581
 //   $D800-$D824  Vídeo (+ OAM sombra $D900-$D99F)
 //   $FFFA-$FFFF  Vectores -> redirigidos a ROM $3FFA-$3FFF
@@ -39,6 +40,7 @@ public:
   class Timer*    timer()   { return timer_; }
   class Uart*     uart()    { return uart_; }
   class MathUnit* math()    { return math_; }
+  class PsramBank* psram() { return psram_; }
 
   // Avanza los periféricos los ciclos de CPU de la última instrucción.
   void tick(uint32_t cpu_cycles);
@@ -63,6 +65,7 @@ private:
   class Timer*    timer_   = nullptr;
   class Uart*     uart_    = nullptr;
   class MathUnit* math_    = nullptr;
+  class PsramBank* psram_  = nullptr;
 
   bool irq_ = false;
   bool nmi_ = false;

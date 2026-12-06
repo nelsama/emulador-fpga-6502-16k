@@ -51,6 +51,7 @@ Y abre en el navegador **<http://localhost:8080>** para ver el vídeo en vivo.
 | SID 6581 | ✅ | **reSIDfp** (VICE), reloj 27 MHz/28 |
 | Core de Vídeo | ✅ | 512 tiles (2 bancos) con flips y prioridad de celda, sprites (256 patrones, 16 por línea), 8+8 paletas, scroll por bandas y tabla por línea, OAM sombra, IRQ de VBLANK y de línea, colisión sprite↔sprite, fundido |
 | Multiplicador/divisor | ✅ | `$C050-$C05F`, 16×16 y 16/16 con o sin signo, como `math_unit.vhd` |
+| Bancos de PSRAM | ✅ | 4 MB: ventana de 4 KB en `$E000-$EFFF` y puerto `$C060-$C067`, como `bank_unit.vhd` |
 | GPIO | ✅ | joystick Atari (puerto 1) + 6 LEDs (puerto 2) |
 | Ventana SDL2 | ✅ | vídeo + panel (LEDs, puerto 1, consola), 3 vistas |
 | Entrada | ✅ | teclado, mando del PC o comandos por UART |
@@ -219,6 +220,7 @@ src/
   timer.*              timer/RTC $C030-$C03F
   sid.*                SID sobre reSIDfp
   math_unit.*          multiplicador/divisor $C050-$C05F
+  psram_bank.*         bancos de PSRAM $C060-$C06F y ventana $E000-$EFFF
   gpio_uart.*          GPIO $C000-$C003 (joystick + LEDs)
   audio.*              salida de audio SDL2
   emu_window.*         ventana: vídeo + panel (LEDs, puerto 1, consola), 3 vistas
