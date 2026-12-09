@@ -754,10 +754,12 @@ Detalle completo en `../fpga-6502-16k/docs/07-MANUAL-PROGRAMACION.md`.
 | `$0020-$007F` | Página cero de los programas |
 | `$00F0-$00F7` | Parámetros de la ROM API |
 | `$0100-$01FF` | Pila del 6502 (compartida) |
-| `$0200-$077D` | Variables del monitor y del FAT (tabla de archivos en `$0254`) |
+| `$0200-$076F` | Variables del monitor y del FAT (tabla de archivos en `$0254`) |
+| `$0770-$077D` | Variables de vídeo de la ROM (monitor v3.9.0: `$0770` frames, `$0771` fade_level) |
 | `$077E-$077F` | Vector de IRQ en RAM (monitor v3.6.0): la IRQ hace `JMP ($077E)` |
 | `$0780-$07FF` | Pila de cc65 del monitor (crece hacia abajo desde `$07FF`) |
 | `$0800-$7FFF` | **RAM para programas** (30 KB seguidos) |
+| `$BDC0-$BE3F` | Segunda tabla de vídeo de la ROM API (`V2`, monitor v3.9.0) |
 | `$BE40-$BEFF` | Tabla de vídeo de la ROM API |
 | `$BF00-$BF9C` | Tabla de la ROM API, firma `ROMAPI` y funciones de carpetas |
 
