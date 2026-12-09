@@ -301,7 +301,7 @@ static void test_sid_muestras() {
   check(n > 95950 && n < 96050, "sid: 48000 muestras/s (reSIDfp redondea +-0,05 %)");
 }
 
-// OAM sombra ($D900-$D99F) y copia en el VBLANK ($D81D), como video_bus.vhd +
+// OAM sombra ($D900-$D9EF) y copia en el VBLANK ($D81D), como video_bus.vhd +
 // video_core.vhd: la sombra se lee, la copia espera al PRINCIPIO del próximo
 // VBLANK (el frame en curso no cambia) y pisa lo escrito por el puerto.
 static void test_oam_sombra() {
@@ -313,7 +313,7 @@ static void test_oam_sombra() {
   for (int i = 0; i < 160; i++) { b.write(0xD800, (uint8_t)i); b.write(0xD802, 0x11); }
   for (int i = 0; i < 160; i++) b.write((uint16_t)(0xD900 + i), (uint8_t)(i ^ 0x5A));
   check(b.read(0xD900) == 0x5A && b.read(0xD99F) == (0x9F ^ 0x5A), "sombra: se lee lo escrito");
-  check(b.read(0xD9A0) == 0xFF, "sombra: $D9A0 fuera (bus abierto)");
+  check(b.read(0xD9F0) == 0xFF, "sombra: $D9F0 fuera (bus abierto)");
   check(v->oam()[0] == 0x11 && v->oam()[159] == 0x11, "sombra: sin $D81D no toca la OAM");
   // Pedir la copia en la zona visible: espera al VBLANK
   while (b.read(0xD803) & 0x80) b.tick(1);
@@ -409,6 +409,86 @@ static void test_fase23() {
   check(b.read(0xD81E) == 0xFF || !v->irq(), "irq: el reset la apaga");
 }
 
+// Fase 26: 48 sprites. Los 32-47 van detrás de los 32 de siempre ($D9A0-$D9EF,
+// direcciones 160-239 del puerto, colisión en $D826-$D827) y un programa de 32
+// sprites no los ve: el reset y el SETUP los ocultan, la copia de la sombra
+// solo los lleva si el programa escribió en $D9A0-$D9EF, y ocultos no dan
+// SOLID_HIT.
+static void test_fase26() {
+  Maquina k({0xEA});
+  Bus& b = k.bus;
+  Video* v = b.video();
+  for (int n = 0; n < 200 && !(b.read(0xD803) & 0x10); n++) b.tick(10);   // init
+  auto frames = [&](int n) { for (int i = 0; i < n * 6000; i++) b.tick(10); };
+  auto vid = [&](int dir, uint8_t area, uint8_t d) {
+    b.write(0xD800, (uint8_t)dir); b.write(0xD801, (uint8_t)(area | (dir >> 8))); b.write(0xD802, d);
+  };
+  check(v->oam()[32 * 5 + 1] == 0xFF && v->oam()[47 * 5 + 1] == 0xFF, "48: el reset oculta 32-47");
+  check(!v->oam_ext(), "48: tras el reset, la copia es de 160 bytes");
+
+  // sombra 0-159 escrita: la copia no toca 32-47
+  for (int i = 0; i < 160; i++) b.write((uint16_t)(0xD900 + i), (uint8_t)(i ^ 0x5A));
+  b.write(0xD81D, 0);
+  frames(2);
+  check(v->oam()[0] == 0x5A && v->oam()[159] == (0x9F ^ 0x5A) && v->oam()[161] == 0xFF,
+        "48: copia de 160 sin tocar los sprites 32-47");
+  // una escritura en $D9A0-$D9EF: la copia lleva los 240
+  for (int i = 160; i < 240; i++) b.write((uint16_t)(0xD900 + i), (uint8_t)i);
+  check(v->oam_ext() && b.read(0xD9EF) == 239, "48: escrita la sombra 32-47 (se lee)");
+  b.write(0xD81D, 0);
+  frames(2);
+  check(v->oam()[161] == 161 && v->oam()[239] == 239, "48: copia de 240");
+  // SETUP: oculta 32-47 y vuelve a la copia de 160
+  b.write(0xD816, 1);
+  for (int n = 0; n < 200 && !(b.read(0xD803) & 0x10); n++) b.tick(10);
+  check(!v->oam_ext() && v->oam()[161] == 0xFF && v->oam()[236] == 0xFF &&
+        v->oam()[1] == (1 ^ 0x5A), "48: el SETUP oculta 32-47 y no toca 0-31");
+  b.write(0xD81D, 0);
+  frames(2);
+  check(v->oam()[161] == 0xFF, "48: tras el SETUP la copia vuelve a ser de 160");
+
+  // puerto: direcciones 160-239; 240 se ignora
+  vid(239, 0xC0, 0x24);
+  vid(240, 0xC0, 0x99);
+  check(v->oam()[239] == 0x24 && v->oam()[0] == 0x5A, "48: puerto 239 si, 240 no");
+
+  // colisión de 32-47 en $D826-$D827 (sin leer FADE en $D825)
+  for (int f = 0; f < 8; f++) { vid(24 + f, 0xC8, 0xFF); vid(24 + f, 0xE8, 0x00); }   // patrón 3
+  auto spr = [&](int s, int x, int y) {
+    vid(s * 5, 0xC0, (uint8_t)x); vid(s * 5 + 1, 0xC0, (uint8_t)y);
+    vid(s * 5 + 2, 0xC0, 3); vid(s * 5 + 3, 0xC0, 0); vid(s * 5 + 4, 0xC0, 0);
+  };
+  for (int s = 0; s < 48; s++) spr(s, 100, 248);
+  spr(0, 50, 60); spr(33, 54, 60);
+  spr(46, 150, 100); spr(47, 152, 102);
+  frames(2);
+  check(b.read(0xD821) == 0x01 && b.read(0xD822) == 0 && b.read(0xD823) == 0 &&
+        b.read(0xD824) == 0 && b.read(0xD826) == 0x02 && b.read(0xD827) == 0xC0,
+        "48: colisión 01 00 00 00 | 02 C0");
+  check(v->sprite_collisions() == ((1ull << 0) | (1ull << 33) | (1ull << 46) | (1ull << 47)),
+        "48: máscara de 48 bits");
+
+  // SOLID_HIT: la celda (31,0) sólida. Un sprite 32-47 oculto encima no
+  // cuenta; uno de los 0-31 oculto sí, como siempre.
+  for (int s = 0; s < 48; s++) spr(s, 100, 248);
+  vid(31 * 64, 0x40, 0x10);
+  spr(40, 0, 0xFF);
+  frames(2);
+  check(!(b.read(0xD803) & 0x20), "48: el sprite 40 oculto no da SOLID_HIT");
+  spr(5, 0, 0xFF);
+  frames(2);
+  check(b.read(0xD803) & 0x20, "48: el sprite 5 oculto si (como siempre)");
+  spr(5, 100, 248);
+  vid(30 * 64, 0x40, 0x10);
+  spr(40, 0, 240);       // Y = 240: oculto, no cuenta (su celda (30,0) es sólida)
+  frames(2);
+  check(!(b.read(0xD803) & 0x20), "48: con Y = 240 el sprite 40 tampoco");
+  spr(40, 0, 230);       // visible y su punto cae en la fila 28: no sólida
+  vid(28 * 64 + 0, 0x40, 0x10);
+  frames(2);
+  check(b.read(0xD803) & 0x20, "48: el sprite 40 visible si da SOLID_HIT");
+}
+
 // Fase 24: fundido ($D825). Se aplica al empezar el VBLANK, con la fórmula de
 // la tabla del core: round(c*k/15), k = 15 - nivel (a blanco, sobre 15 - c).
 static void test_fase24() {
@@ -476,6 +556,7 @@ int main() {
   test_fase23();
   test_fase24();
   test_fase25();
+  test_fase26();
   std::printf(fallos ? "test_perif: %d FALLOS\n" : "test_perif: OK\n", fallos);
   return fallos ? 1 : 0;
 }

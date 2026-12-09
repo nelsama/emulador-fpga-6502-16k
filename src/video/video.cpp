@@ -1,5 +1,6 @@
 #include "video/video.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 
@@ -135,6 +136,8 @@ Video::Video() {
   default_palette();
   // Fase 0 del init de ARRANQUE: tilemap a $20 (espacio). El SETUP lo deja a 0.
   tilemap_.fill(0x20);
+  // Los sprites 32-47 arrancan ocultos (Fase 26); los 0-31, en 0 como el RTL.
+  ocultar_32_47();
   // STATUS arranca con VIDEO_READY (bit 4) activo: el setup de hardware ya
   // terminó cuando el CPU empieza a ejecutar.
   setup_busy_ = 0x10;
@@ -149,8 +152,14 @@ Video::Video() {
 }
 
 bool Video::decodes(uint16_t addr) const {
-  return (addr >= 0xD800 && addr <= 0xD825) ||
-         (addr >= 0xD900 && addr < 0xD900 + 160);   // OAM sombra (lectura y escritura)
+  return (addr >= 0xD800 && addr <= 0xD827) ||
+         (addr >= 0xD900 && addr < 0xD900 + OAM_BYTES);   // OAM sombra (lectura y escritura)
+}
+
+// Reset y SETUP (Fase 26): el core escribe Y = $FF en los sprites 32-47 en los
+// primeros ciclos del init. Los 0-31 no se tocan, como siempre.
+void Video::ocultar_32_47() {
+  for (int i = 32; i < NSPR; i++) oam_[i * 5 + 1] = 0xFF;
 }
 
 uint8_t Video::read(uint16_t addr, bool& resp) {
@@ -165,8 +174,10 @@ uint8_t Video::read(uint16_t addr, bool& resp) {
     case 0xD822: return (uint8_t)(spr_coll_ >> 8);   // 8-15
     case 0xD823: return (uint8_t)(spr_coll_ >> 16);  // 16-23
     case 0xD824: return (uint8_t)(spr_coll_ >> 24);  // 24-31
+    case 0xD826: return (uint8_t)(spr_coll_ >> 32);  // 32-39 (Fase 26)
+    case 0xD827: return (uint8_t)(spr_coll_ >> 40);  // 40-47
     default:
-      if (addr >= 0xD900 && addr < 0xD900 + 160) return sombra_[addr - 0xD900];
+      if (addr >= 0xD900 && addr < 0xD900 + OAM_BYTES) return sombra_[addr - 0xD900];
       resp = false; return 0;
   }
 }
@@ -219,6 +230,10 @@ void Video::write(uint16_t addr, uint8_t data, bool& resp) {
       setup_busy_ = 0x01;
       setup_lineas_ = SETUP_LINEAS;
       init_arranque_ = false;
+      // Fase 26: el init oculta los sprites 32-47 en sus primeros ciclos y el
+      // SETUP borra la marca de la sombra extendida.
+      ocultar_32_47();
+      oam_ext_ = false;
       break;
     }
     case 0xD818:
@@ -246,8 +261,12 @@ void Video::write(uint16_t addr, uint8_t data, bool& resp) {
     case 0xD820: irq_pend_ &= (uint8_t)~(data & 0x03); break;   // acuse
     case 0xD825: fade_ = data & 0x1F; break;   // fundido (Fase 24)
     default:
-      if (addr >= 0xD900 && addr < 0xD900 + 160) sombra_[addr - 0xD900] = data;
-      else resp = false;
+      if (addr >= 0xD900 && addr < 0xD900 + OAM_BYTES) {
+        sombra_[addr - 0xD900] = data;
+        if (addr >= 0xD900 + 160) oam_ext_ = true;   // sprites 32-47 en uso
+      } else {
+        resp = false;
+      }
       break;
   }
 }
@@ -286,18 +305,19 @@ void Video::tick_frame() {
   if (linea_ == V_VISIBLE) fade_apl_ = fade_;
   if (linea_ < V_VISIBLE && (linea_ & 1) == 0 && linea_ / 2 == irq_line_) irq_pend_ |= 0x02;
   // OAM sombra: al EMPEZAR el VBLANK (v_cnt = 480, h_cnt = 0), si hay una copia
-  // pedida con $D81D y el init/setup terminó, la sombra pasa entera a la OAM
-  // (en el core son 160 ciclos de 27 MHz, antes que el barrido de colisión).
+  // pedida con $D81D y el init/setup terminó, la sombra pasa a la OAM: 160
+  // bytes, o los 240 si el programa escribió en $D9A0-$D9EF (oam_ext_).
   if (linea_ == V_VISIBLE && commit_pend_ && setup_lineas_ == 0) {
-    oam_ = sombra_;
+    std::copy(sombra_.begin(), sombra_.begin() + (oam_ext_ ? OAM_BYTES : 160), oam_.begin());
     commit_pend_ = false;
   }
   // SOLID_HIT se recalcula al ENTRAR en el blanking.
   if (linea_ == V_VISIBLE) barrido_colision();
 
-  // OVERFLOW = lleno(v) OR lleno(v-1). El evaluador NO se detiene en VBLANK: en
-  // las líneas 480-524 repite y = 239.
-  lleno_previo_ = lleno_;
+  // OVERFLOW = lleno(v) a mitad de la línea física v (Fase 26: el evaluador
+  // llena el line buffer al final de la línea anterior; en el margen derecho
+  // ya suma lleno(v+1), que aquí no se ve). El evaluador NO se detiene en
+  // VBLANK: en las líneas 480-524 repite y = 239.
   Entrada lb[NSL];
   lleno_ = evaluar_linea(linea_ < V_VISIBLE ? linea_ / 2 : H - 1, lb) >= NSL;
 
@@ -311,7 +331,7 @@ void Video::tick_frame() {
 
 uint8_t Video::componer_status() const {
   return (uint8_t)((linea_ >= V_VISIBLE ? 0x80 : 0x00) |
-                   ((lleno_ || lleno_previo_) ? 0x40 : 0x00) |
+                   (lleno_ ? 0x40 : 0x00) |
                    (solid_hit_ ? 0x20 : 0x00) |
                    (spr_coll_ ? 0x08 : 0x00) |
                    ((setup_busy_ & 0x01) ? 0x00 : 0x10));
@@ -370,10 +390,13 @@ Video::Scroll Video::scroll() const {
 // Celda que consulta el barrido para un sprite. Mismo cálculo que
 // barrido_colision(), extraído para que no puedan divergir.
 int Video::celda_colision(int sprite) const {
-  if (sprite < 0 || sprite >= 32) return -1;
+  if (sprite < 0 || sprite >= NSPR) return -1;
   const Scroll s = scroll();
 
   const int base = sprite * 5;
+  // Fase 26: los sprites 32-47 ocultos (Y >= 240) no cuentan; los 0-31 sí,
+  // como siempre.
+  if (sprite >= 32 && oam_[base + 1] >= 240) return -1;
   const uint8_t flags = oam_[base + 3];
   const uint8_t control = oam_[base + 4];
 
@@ -396,7 +419,7 @@ int Video::celda_colision(int sprite) const {
 
 // Barrido de colisión sprite <-> tile sólido (video_core.vhd, fase de blanking).
 //
-// Para cada uno de los 32 sprites:
+// Para cada uno de los 48 sprites:
 //   punto = (X + dx, Y + dy), con dx/dy del COLL_POINT (byte +4 del OAM)
 //   mundo = punto + scroll
 //   celda = (mundo_y / 8 mod 32) * 64 + (mundo_x / 8 mod 64)
@@ -405,8 +428,10 @@ int Video::celda_colision(int sprite) const {
 // Detalles fieles al RTL que se ven en el código de abajo:
 //   - El byte COLL_POINT se IGNORA si SCALE2X está activo salvo para escalar:
 //     dx,dy se multiplican por 2 (y 7 pasa a 15, no a 14).
-//   - NO se descartan los sprites con Y >= 248: el barrido recorre los 32
-//     siempre (a diferencia del dibujado, que sí los salta).
+//   - NO se descartan los sprites 0-31 con Y >= 248: el barrido los recorre
+//     siempre (a diferencia del dibujado, que sí los salta). Los 32-47 (Fase
+//     26) solo cuentan con Y < 240, para que un programa de 32 sprites no vea
+//     colisiones de sprites que no conoce.
 //   - SE APLICA SCROLL (cc645d3): el punto de pantalla se pasa a coordenadas de
 //     mundo para leer la misma celda que se ve bajo el sprite. Antes se usaba
 //     la posición de pantalla como si fuera de mundo, y con scroll activo
@@ -421,7 +446,7 @@ void Video::barrido_colision() {
   // celda_colision(), para que el depurador vea exactamente lo mismo): es el
   // de la ÚLTIMA banda dibujada, no el de la superior.
   bool hit = false;
-  for (int i = 0; i < 32 && !hit; i++) {
+  for (int i = 0; i < NSPR && !hit; i++) {
     const int celda = celda_colision(i);
     if (celda >= 0 && (attrib_[celda] & 0x10)) hit = true; // bit 4 = SOLIDO
   }
@@ -435,7 +460,7 @@ void Video::barrido_colision() {
 // El hardware lo acumula mientras dibuja; aquí se calcula al entrar en el
 // VBLANK con el OAM de ese momento (igual que SOLID_HIT).
 void Video::barrido_spr_spr() {
-  uint32_t m = 0;
+  uint64_t m = 0;
   for (int py = 0; py < H; py++) {
     Entrada lb[NSL];
     const int n = evaluar_linea(py, lb);
@@ -451,7 +476,7 @@ void Video::barrido_spr_spr() {
           if (a < 0) a = lb[k].idx; else b = lb[k].idx;
         }
       }
-      if (b >= 0) m |= (1u << a) | (1u << b);
+      if (b >= 0) m |= (1ull << a) | (1ull << b);
     }
   }
   spr_coll_ = m;
@@ -466,9 +491,11 @@ void Video::reset_placa() {
   ls_ctrl_ = 0;   // tabla por línea apagada (la tabla en sí se conserva)
   ls_line_ = ls_lo_ = 0;
   commit_pend_ = false;   // la sombra (BSRAM) se conserva
+  oam_ext_ = false;
+  ocultar_32_47();
   irq_en_ = 0; irq_line_ = 0xFF; irq_pend_ = 0; spr_coll_ = 0;
   fade_ = 0;   // la tabla del core (fade_apl_) sigue hasta el próximo VBLANK
-  solid_hit_ = lleno_ = lleno_previo_ = false;
+  solid_hit_ = lleno_ = false;
   linea_ = 0;
   pixeles_ = 0;
   setup_busy_ = 0x01;
@@ -517,9 +544,9 @@ void Video::write_vram(uint8_t lo, uint8_t hi, uint8_t data) {
       break;
     }
     case 3: {
-      if (bit3 == 0) { // OAM (32 sprites × 5 bytes)
-        // Solo cuentan los 8 bits bajos ($C0-$C7 equivalen); >= 160 se ignora.
-        if (lo < 160) oam_[lo] = data;
+      if (bit3 == 0) { // OAM (48 sprites × 5 bytes)
+        // Solo cuentan los 8 bits bajos ($C0-$C7 equivalen); >= 240 se ignora.
+        if (lo < OAM_BYTES) oam_[lo] = data;
       } else { // patrón de sprite (plano 0/1), d = patron*8 + fila (0..2047)
         // El banco tiene 2048 palabras (256 patrones): los 11 bits de d se usan
         // enteros (bits 10:8 en los bits 2:0 de $D801).
@@ -606,7 +633,7 @@ uint16_t Video::pal_index(int area, uint8_t attrib_byte, uint8_t color) const {
 // los de Y >= 248 quedan fuera solos).
 int Video::evaluar_linea(int py, Entrada* lb) const {
   int n = 0;
-  for (int i = 0; i < 32 && n < NSL; i++) {
+  for (int i = 0; i < NSPR && n < NSL; i++) {
     const uint8_t* o = &oam_[i * 5];
     const uint8_t flags = o[3];
     const bool s2x = (flags & 0x10) != 0;

@@ -198,10 +198,10 @@ bool dump_vram_txt_mem(Video& video, std::string& out) {
     out.push_back('\n');
   }
 
-  out += "\n=== OAM (32 sprites: X, Y, tile, flags) ===\n";
+  out += "\n=== OAM (48 sprites: X, Y, tile, flags) ===\n";
   const auto& oam = video.oam();
   int activos = 0;
-  for (int s = 0; s < 32; s++) {
+  for (int s = 0; s < Video::NSPR; s++) {
     const uint8_t* o = &oam[s * 5];
     if (o[1] >= 248) continue; // deshabilitado
     activos++;
@@ -209,7 +209,7 @@ bool dump_vram_txt_mem(Video& video, std::string& out) {
             o[2], o[3], o[3] & 0x03, (o[3] & 0x40) ? " flipX" : "",
             (o[3] & 0x80) ? " flipY" : "", (o[3] & 0x10) ? " 2x" : "");
   }
-  appendf(out, "  (%d de 32 sprites activos)\n", activos);
+  appendf(out, "  (%d de 48 sprites activos)\n", activos);
 
   // Vista de texto de LO QUE SE VE, aplicando el scroll. Antes se leía siempre
   // desde (0,0) y con scroll activo no coincidía con la pantalla.
@@ -276,7 +276,7 @@ bool dump_video_json_mem(Video& video, std::string& out) {
 
   out += "  ],\n  \"sprites\": [\n";
   bool first = true;
-  for (int s = 0; s < 32; s++) {
+  for (int s = 0; s < Video::NSPR; s++) {
     const uint8_t* o = &oam[s * 5];
     if (o[1] >= 248) continue;
     if (!first) out += ",\n";
@@ -388,12 +388,12 @@ bool dump_state_txt_mem(Bus& bus, const Cpu6502* cpu, std::string& out) {
       if (t != 0) tiles_no_vacios++;
     int sprites = 0;
     const auto& oam = v->oam();
-    for (int s = 0; s < 32; s++)
+    for (int s = 0; s < Video::NSPR; s++)
       if (oam[s * 5 + 1] < 248) sprites++;
 
     out += "VIDEO ($D800-$D818):\n";
     appendf(out, "  tiles escritos: %d de %d celdas\n", tiles_no_vacios, Video::MAP_W * Video::MAP_H);
-    appendf(out, "  sprites activos: %d de 32\n", sprites);
+    appendf(out, "  sprites activos: %d de 48\n", sprites);
 
     // Scroll: sin esto no se puede comprobar SOLID_HIT, porque la celda que
     // revisa el barrido depende del scroll.
@@ -423,10 +423,10 @@ bool dump_state_txt_mem(Bus& bus, const Cpu6502* cpu, std::string& out) {
       const uint8_t st = v->read(0xD803, resp);
       appendf(out, "  SOLID_HIT: %d\n", (st & 0x20) ? 1 : 0);
       out += "  sprites con celda de colision (X,Y,tile -> celda, solida):\n";
-      out += "    (el barrido recorre los 32, aunque Y>=248 no los dibuje)\n";
+      out += "    (el barrido recorre los 0-31 aunque Y>=248 no los dibuje; los 32-47, solo con Y<240)\n";
       int mostrados = 0;
       const auto& oam = v->oam();
-      for (int i = 0; i < 32; i++) {
+      for (int i = 0; i < Video::NSPR; i++) {
         const int celda = v->celda_colision(i);
         if (celda < 0) continue;
         const int x = oam[i * 5 + 0] | ((oam[i * 5 + 3] & 0x04) ? 0x100 : 0);

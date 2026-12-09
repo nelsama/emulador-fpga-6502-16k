@@ -157,17 +157,21 @@ static void test_barrido() {
 // Estado inicial del ARRANQUE: el OAM está a cero, así que el sprite 0 queda
 // en (0,0) con el patrón 0 (la cara) y el bit Y<248 lo da por activo.
 //
-// Es fiel al core: oam_reg arranca a cero (video_core.vhd:311) y el criterio
+// Es fiel al core: la OAM de los sprites 0-31 arranca a cero y el criterio
 // de descarte es sy < 248. Por eso al encender se ve una cara arriba a la
 // izquierda, en la placa y en el emulador. Si algún día se "limpia" el OAM al
-// arrancar, esto deja de coincidir con el hardware.
+// arrancar, esto deja de coincidir con el hardware. Los sprites 32-47 (Fase
+// 26) arrancan ocultos: el init les pone Y = $FF.
 static void test_arranque_muestra_cara() {
   Video v;
   const auto& oam = v.oam();
-  bool todo_cero = true;
-  for (uint8_t b : oam)
-    if (b != 0) todo_cero = false;
-  check(todo_cero, "arranque: el OAM empieza a cero");
+  bool todo_cero = true, ocultos = true;
+  for (int i = 0; i < 160; i++)
+    if (oam[i] != 0) todo_cero = false;
+  for (int i = 160; i < Video::OAM_BYTES; i++)
+    if (oam[i] != ((i % 5) == 1 ? 0xFF : 0)) ocultos = false;
+  check(todo_cero, "arranque: el OAM de los sprites 0-31 empieza a cero");
+  check(ocultos, "arranque: los sprites 32-47 empiezan ocultos (Y = $FF)");
 
   // Y=0 < 248 => el sprite 0 está habilitado.
   check(oam[1] < 248, "arranque: el sprite 0 está habilitado");
@@ -566,9 +570,10 @@ static void test_casos_manual() {
   fila_de(16, 100); ir_a_linea(v, 199);
   check(!ovf(), "B.6-8: OVERFLOW 0 antes de la línea");
   v.tick_frame(); check(ovf(), "B.6-8: OVERFLOW 1 con 16 exactos");
-  for (int i = 0; i < 16; i++) v.tick_frame(); // 216: primera línea sin sprites
-  check(ovf(), "B.6-8: OVERFLOW se arrastra una línea física");
-  v.tick_frame(); check(!ovf(), "B.6-8: y luego cae");
+  for (int i = 0; i < 15; i++) v.tick_frame(); // 215: última línea con sprites
+  check(ovf(), "B.6-8: OVERFLOW sigue hasta la última línea");
+  v.tick_frame(); // 216: primera línea sin sprites
+  check(!ovf(), "B.6-8: y cae en la siguiente (Fase 26: sin arrastre)");
   pintar(); check(vistos(0, 15, 16), "B.6-8: los 16 se dibujan");
   ir_a_linea(v, 482);
   check(!ovf(), "B.6-9: en VBLANK no informa de y=100");

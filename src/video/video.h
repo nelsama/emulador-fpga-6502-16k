@@ -13,7 +13,7 @@
 //   - Puerto indirecto de VRAM: $D800 (dir lo), $D801 (área+dir hi), $D802 (dato).
 //   - Áreas: tilemap, atributos, patrones de fondo, OAM, patrones de sprite.
 //   - Scroll global + split de raster en 3 bandas.
-//   - OAM de 32 sprites × 5 bytes.
+//   - OAM de 48 sprites × 5 bytes (Fase 26; antes 32).
 //   - Paletas RGB444 (32 entradas), color 0 transparente, BG_COLOR = entrada 15.
 //   - STATUS con VBLANK / OVERFLOW / SOLID_HIT / VIDEO_READY.
 //
@@ -35,6 +35,8 @@ public:
   static constexpr double FRAME_HZ = 27.0e6 / (858.0 * 525.0); // 59,94 Hz
 
   static constexpr int NSL = 16; // sprites por línea (NSL de video_core.vhd; antes 12)
+  static constexpr int NSPR = 48;            // sprites del OAM (Fase 26; antes 32)
+  static constexpr int OAM_BYTES = NSPR * 5; // 240
   // Init/SETUP: 4956 píxeles = 5,78 líneas; se redondea a líneas enteras.
   static constexpr int SETUP_LINEAS = 6;
 
@@ -78,7 +80,7 @@ public:
   // Tilemap, atributos y OAM (para el renderer y el debugger).
   const std::array<uint8_t, 2048>& tilemap()   const { return tilemap_; }
   const std::array<uint8_t, 2048>& attrib()    const { return attrib_; }
-  const std::array<uint8_t, 160>&   oam()      const { return oam_; }
+  const std::array<uint8_t, OAM_BYTES>& oam()  const { return oam_; }
   // Solo para verificar el estado inicial frente al RTL
   // (pruebas y depuracion).
   // Fondo: 512 tiles (banco 1 = tiles 256-511, a partir del byte 256*16).
@@ -94,13 +96,15 @@ public:
   // de la tabla (eje 0 = X, 1 = Y) para la línea lógica `linea`.
   uint8_t  line_scroll_ctrl() const { return ls_ctrl_; }
   uint16_t line_scroll(int eje, int linea) const { return ls_tab_[eje & 1][linea & 0xFF]; }
-  // OAM sombra ($D900-$D99F) y copia pendiente ($D81D).
-  const std::array<uint8_t, 160>& oam_shadow() const { return sombra_; }
+  // OAM sombra ($D900-$D9EF) y copia pendiente ($D81D).
+  const std::array<uint8_t, OAM_BYTES>& oam_shadow() const { return sombra_; }
   bool oam_commit_pending() const { return commit_pend_; }
-  // IRQ de vídeo ($D81E-$D820) y colisión sprite<->sprite ($D821-$D824).
+  bool oam_ext() const { return oam_ext_; }
+  // IRQ de vídeo ($D81E-$D820) y colisión sprite<->sprite ($D821-$D824 y
+  // $D826-$D827): bit i = sprite i (0..47).
   bool irq() const { return (irq_pend_ & irq_en_) != 0; }
   uint8_t  irq_pending() const { return irq_pend_; }
-  uint32_t sprite_collisions() const { return spr_coll_; }
+  uint64_t sprite_collisions() const { return spr_coll_; }
 
   // Registros de scroll y bandas ($D804-$D812). Los necesita el depurador para
   // averiguar qué celda calcula el barrido de colisión: sin ellos no se puede
@@ -150,19 +154,23 @@ private:
   uint8_t  ls_line_ = 0;     // $D81A (avanza al escribir $D81C, satura en 255)
   uint8_t  ls_lo_ = 0;       // $D81B
   std::array<std::array<uint16_t, 256>, 2> ls_tab_{};
-  // OAM sombra ($D900-$D99F, lectura y escritura) y copia pedida con $D81D, que se
+  // OAM sombra ($D900-$D9EF, lectura y escritura) y copia pedida con $D81D, que se
   // hace al empezar el próximo VBLANK. La sombra es BSRAM: no la borra el reset.
-  std::array<uint8_t, 160> sombra_{};
+  // oam_ext_ (Fase 26): el CPU escribió en $D9A0-$D9EF (sprites 32-47) desde el
+  // último reset o SETUP. Con false la copia lleva 160 bytes, como el core de 32
+  // sprites, y los 32-47 siguen ocultos para un programa que no los conoce.
+  std::array<uint8_t, OAM_BYTES> sombra_{};
   bool     commit_pend_ = false;
+  bool     oam_ext_ = false;
   // IRQ DE VÍDEO (video_bus.vhd, Fase 23): $D81E habilita (bit0 VBLANK, bit1
   // línea), $D81F es la línea lógica, $D820 los pendientes (escribir 1 borra).
   // Los eventos se marcan aunque su IRQ esté apagada.
   uint8_t  irq_en_ = 0;
   uint8_t  irq_line_ = 0xFF;
   uint8_t  irq_pend_ = 0;
-  // COLISIÓN SPRITE<->SPRITE ($D821-$D824 y $D803 bit 3): sprites que tocaron
-  // a otro en el frame anterior. Se recalcula al entrar en el VBLANK.
-  uint32_t spr_coll_ = 0;
+  // COLISIÓN SPRITE<->SPRITE ($D821-$D824, $D826-$D827 y $D803 bit 3): sprites
+  // que tocaron a otro en el frame anterior. Se recalcula al entrar en el VBLANK.
+  uint64_t spr_coll_ = 0;
   // FUNDIDO ($D825, Fase 24): bits 3:0 nivel (0 normal, 15 negro/blanco), bit 4
   // a blanco. El core recalcula su tabla en el VBLANK: fade_apl_ es el nivel
   // que se está dibujando y se copia de fade_ al llegar a la línea 480.
@@ -182,7 +190,6 @@ private:
   // OVERFLOW ($D803 bit 6): la línea física actual o la anterior llegaron a NSL
   // sprites.
   bool    lleno_ = false;
-  bool    lleno_previo_ = false;
   // Línea física del barrido (0..524). Arranca en el blanking.
   int     linea_ = V_VISIBLE;
 
@@ -192,7 +199,8 @@ private:
   // Patrones de fondo: 512 tiles × 8 filas × 2 planos, en dos bancos de 256
   // (banco = bit 3 del atributo al leer, bit 4 de $D801 al escribir).
   std::array<uint8_t, 512 * 8 * 2> fgpat_{};
-  std::array<uint8_t, 160> oam_{};      // 32 sprites × 5 bytes
+  std::array<uint8_t, OAM_BYTES> oam_{};   // 48 sprites × 5 bytes
+  void ocultar_32_47();                    // Y = $FF en los sprites 32-47
   // Patrones de sprite: 256 × 8 filas × 2 planos (banco de 2048 palabras)
   std::array<uint8_t, 256 * 8 * 2> sppat_{};
 
@@ -217,7 +225,7 @@ private:
   // Hueco del line buffer de sprites.
   struct Entrada {
     int x;
-    int idx; // sprite del OAM (0..31)
+    int idx; // sprite del OAM (0..47)
     bool scale2x, flip_x, prio;
     uint8_t pal; // 0-7: FLAGS bits 1:0 + bit 3
     uint8_t p0, p1; // fila del patrón, ya con FLIP_Y aplicado
