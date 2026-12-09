@@ -799,13 +799,13 @@ Detalle completo en `../fpga-6502-16k/docs/07-MANUAL-PROGRAMACION.md`.
 
 El SID player usa `$D41D-$D41F` para mover los 6 LEDs.
 
-**Vídeo (`$D800-$D827`, `$D900-$D9EF`)**
+**Vídeo (`$D800-$D82F`, `$D900-$D9EF`)**
 
 | Dir | Uso |
 |---|---|
 | `$D800` | dirección baja de VRAM |
 | `$D801` | `area<<6 \| dir[10:8]` (+ bit 5 = plano 1 en patrones, + bit 4 = banco de tiles en el área de fondo) |
-| `$D802` | dato; **escribirlo dispara** la escritura |
+| `$D802` | dato; **escribirlo dispara** la escritura; leerlo da el dato de la dirección actual (Fase 27) |
 | `$D803` | STATUS (R): bit7 VBLANK, bit6 OVERFLOW, bit5 SOLID_HIT, bit4 VIDEO_READY, bit3 SPR_HIT |
 | `$D804-$D807` | scroll X/Y (bajo y alto) |
 | `$D813-$D815` | paleta: índice, byte bajo, byte alto (dispara) |
@@ -820,6 +820,8 @@ El SID player usa `$D41D-$D41F` para mover los 6 LEDs.
 | `$D821`-`$D824` | SPR_COLL (R): sprites 0-31 que tocaron a otro en el frame anterior (bit n = sprite n) |
 | `$D825` | FADE (W): fundido, bits 3:0 nivel (0 normal, 15 negro/blanco), bit 4 a blanco |
 | `$D826`-`$D827` | SPR_COLL (R) de los sprites 32-39 y 40-47 |
+| `$D82E` | VID_STEP (W): paso del auto-incremento de `$D82F` (1 tras el reset) |
+| `$D82F` | VID_DATA_INC (R/W): como `$D802` y después avanza la dirección (patrones: plano 0/1 alternados) |
 | `$D900`-`$D9EF` | OAM sombra: 240 bytes de lectura y escritura, formato de la OAM. La copia lleva 160 hasta que el programa escribe en `$D9A0`-`$D9EF`; el reset y el SETUP ocultan los sprites 32-47 |
 
 Áreas de VRAM: `$00` tilemap, `$40` atributos, `$80` patrón fondo plano 0,

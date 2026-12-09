@@ -238,6 +238,14 @@ private:
   void calcular_bandas(std::array<uint8_t, V_VISIBLE>& bandas, int& fin) const;
   uint8_t componer_status() const;
   void write_vram(uint8_t lo, uint8_t hi, uint8_t data);
+  // PUERTO DE VRAM CON LECTURA (Fase 27): $D802 se lee; $D82E es el paso y
+  // $D82F lee/escribe y avanza (en los patrones alterna plano 0/1 con
+  // vid_phase_ y avanza tras el plano 1; escribir $D800/$D801 lo pone a 0).
+  uint8_t read_vram(uint8_t lo, uint8_t hi, uint8_t plano) const;
+  void    avanzar_vram();
+  bool    area_patron() const;
+  uint8_t vid_step_ = 1;     // $D82E
+  uint8_t vid_phase_ = 0;
   void default_palette();
   uint16_t pal_index(int area, uint8_t attrib_byte, uint8_t color) const;
   // Entrada de paleta (0-63) de la paleta p (0-7) y el color c (0-3).

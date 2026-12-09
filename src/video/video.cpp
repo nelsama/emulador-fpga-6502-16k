@@ -152,7 +152,7 @@ Video::Video() {
 }
 
 bool Video::decodes(uint16_t addr) const {
-  return (addr >= 0xD800 && addr <= 0xD827) ||
+  return (addr >= 0xD800 && addr <= 0xD827) || addr == 0xD82E || addr == 0xD82F ||
          (addr >= 0xD900 && addr < 0xD900 + OAM_BYTES);   // OAM sombra (lectura y escritura)
 }
 
@@ -176,6 +176,21 @@ uint8_t Video::read(uint16_t addr, bool& resp) {
     case 0xD824: return (uint8_t)(spr_coll_ >> 24);  // 24-31
     case 0xD826: return (uint8_t)(spr_coll_ >> 32);  // 32-39 (Fase 26)
     case 0xD827: return (uint8_t)(spr_coll_ >> 40);  // 40-47
+    // PUERTO DE VRAM CON LECTURA (Fase 27)
+    case 0xD802:
+      return read_vram(vid_addr_lo_, vid_addr_hi_, (vid_addr_hi_ >> 5) & 1);
+    case 0xD82F: {
+      uint8_t v;
+      if (area_patron()) {
+        v = read_vram(vid_addr_lo_, vid_addr_hi_, vid_phase_);
+        if (vid_phase_) avanzar_vram();
+        vid_phase_ ^= 1;
+      } else {
+        v = read_vram(vid_addr_lo_, vid_addr_hi_, 0);
+        avanzar_vram();
+      }
+      return v;
+    }
     default:
       if (addr >= 0xD900 && addr < 0xD900 + OAM_BYTES) return sombra_[addr - 0xD900];
       resp = false; return 0;
@@ -185,9 +200,20 @@ uint8_t Video::read(uint16_t addr, bool& resp) {
 void Video::write(uint16_t addr, uint8_t data, bool& resp) {
   resp = true;
   switch (addr) {
-    case 0xD800: vid_addr_lo_ = data; break;
-    case 0xD801: vid_addr_hi_ = data; break;
+    case 0xD800: vid_addr_lo_ = data; vid_phase_ = 0; break;
+    case 0xD801: vid_addr_hi_ = data; vid_phase_ = 0; break;
     case 0xD802: write_vram(vid_addr_lo_, vid_addr_hi_, data); break;
+    case 0xD82E: vid_step_ = data; break;   // paso del auto-incremento (Fase 27)
+    case 0xD82F:                            // escribe y avanza (Fase 27)
+      if (area_patron()) {
+        write_vram(vid_addr_lo_, (uint8_t)((vid_addr_hi_ & ~0x20) | (vid_phase_ << 5)), data);
+        if (vid_phase_) avanzar_vram();
+        vid_phase_ ^= 1;
+      } else {
+        write_vram(vid_addr_lo_, vid_addr_hi_, data);
+        avanzar_vram();
+      }
+      break;
     case 0xD804: scroll_x_lo_ = data; break;
     case 0xD805: scroll_x_hi_ = data; break;
     case 0xD806: scroll_y_lo_ = data; break;
@@ -484,6 +510,8 @@ void Video::barrido_spr_spr() {
 
 void Video::reset_placa() {
   vid_addr_lo_ = vid_addr_hi_ = 0;
+  vid_step_ = 1;
+  vid_phase_ = 0;
   scroll_x_lo_ = scroll_x_hi_ = scroll_y_lo_ = scroll_y_hi_ = 0;
   band2_x_lo_ = band2_x_hi_ = band2_y_lo_ = band2_y_hi_ = 0;
   band3_x_lo_ = band3_x_hi_ = band3_y_lo_ = band3_y_hi_ = 0;
@@ -501,6 +529,40 @@ void Video::reset_placa() {
   setup_busy_ = 0x01;
   setup_lineas_ = SETUP_LINEAS;
   init_arranque_ = true;
+}
+
+// Areas de patrones (16 bits por fila): fondo ($80-$BF) y sprites ($C8/$E8).
+bool Video::area_patron() const {
+  const uint8_t area = (vid_addr_hi_ >> 6) & 3;
+  return area == 2 || (area == 3 && (vid_addr_hi_ & 0x08));
+}
+
+// Direccion de 11 bits += VID_STEP, con vuelta en 2047 (el area no cambia).
+void Video::avanzar_vram() {
+  const uint16_t d = (uint16_t)((((vid_addr_hi_ & 7) << 8) | vid_addr_lo_) + vid_step_) & 0x7FF;
+  vid_addr_lo_ = (uint8_t)d;
+  vid_addr_hi_ = (uint8_t)((vid_addr_hi_ & 0xF8) | (d >> 8));
+}
+
+// Lectura de la VRAM por el puerto (Fase 27). En el core la palabra se lee
+// por adelantado al fijar la direccion o tras cada escritura, asi que leer
+// siempre da el valor actual. La OAM no se lee (0): usar la sombra. Durante
+// el SETUP el core no lee: se devuelve 0.
+uint8_t Video::read_vram(uint8_t lo, uint8_t hi, uint8_t plano) const {
+  if (setup_busy_ & 0x01) return 0;
+  const uint8_t area = (hi >> 6) & 3;
+  const uint16_t d = lo | ((uint16_t)(hi & 7) << 8);
+  switch (area) {
+    case 0: return tilemap_[d];
+    case 1: return attrib_[d];
+    case 2: {
+      const uint16_t tile = (uint16_t)(((hi >> 4) & 1) * 256 + d / 8);
+      return fgpat_[tile * 16 + (d % 8) * 2 + plano];
+    }
+    default:
+      if (!(hi & 0x08)) return 0;   // OAM
+      return sppat_[(d / 8) * 16 + (d % 8) * 2 + plano];
+  }
 }
 
 void Video::write_vram(uint8_t lo, uint8_t hi, uint8_t data) {

@@ -489,6 +489,49 @@ static void test_fase26() {
   check(b.read(0xD803) & 0x20, "48: el sprite 40 visible si da SOLID_HIT");
 }
 
+// Fase 27: puerto de VRAM con lectura. $D802 se lee; $D82E es el paso y
+// $D82F lee/escribe y avanza (patrones: plano 0/1 alternados, avanza tras el 1).
+static void test_fase27() {
+  Maquina k({0xEA});
+  Bus& b = k.bus;
+  for (int n = 0; n < 200 && !(b.read(0xD803) & 0x10); n++) b.tick(10);   // init
+  auto dir = [&](uint8_t area, int a) {
+    b.write(0xD800, (uint8_t)a); b.write(0xD801, (uint8_t)(area | (a >> 8)));
+  };
+  bool ok = true;
+  dir(0x00, 0x400);
+  for (int i = 0; i < 64; i++) b.write(0xD82F, (uint8_t)(i ^ 0x5A));
+  dir(0x00, 0x400);
+  for (int i = 0; i < 64; i++) if (b.read(0xD82F) != (uint8_t)(i ^ 0x5A)) ok = false;
+  check(ok, "27: 64 bytes del tilemap con $D82F");
+  dir(0x00, 0x500); b.write(0xD802, 0x33);
+  check(b.read(0xD802) == 0x33 && b.read(0xD802) == 0x33, "27: $D802 lee y no avanza");
+  b.write(0xD82E, 64);
+  dir(0x00, 0x405);
+  for (int i = 0; i < 30; i++) b.write(0xD82F, (uint8_t)(0x80 + i));
+  b.write(0xD82E, 1);
+  ok = true;
+  for (int i = 0; i < 30; i++) { dir(0x00, 0x405 + i * 64); if (b.read(0xD802) != 0x80 + i) ok = false; }
+  check(ok, "27: columna con paso 64");
+  const int a = (300 - 256) * 8;
+  dir(0x90, a);
+  for (int i = 0; i < 8; i++) { b.write(0xD82F, (uint8_t)(0x10 + i)); b.write(0xD82F, (uint8_t)(0xE0 + i)); }
+  dir(0x90, a);
+  ok = true;
+  for (int i = 0; i < 8; i++) {
+    if (b.read(0xD82F) != 0x10 + i) ok = false;
+    if (b.read(0xD82F) != 0xE0 + i) ok = false;
+  }
+  check(ok, "27: patron 300 (banco 1) con planos alternados");
+  dir(0xB0, a + 3);
+  check(b.read(0xD802) == 0xE3, "27: $D802 lee el plano de pat_hi");
+  dir(0x00, 0x7FF); b.write(0xD82F, 0x77); b.write(0xD82F, 0x88);
+  dir(0x00, 0);
+  check(b.read(0xD802) == 0x88, "27: la direccion da la vuelta de 2047 a 0");
+  dir(0xC0, 0); b.write(0xD802, 0x55);
+  check(b.read(0xD802) == 0, "27: la OAM no se lee (0)");
+}
+
 // Fase 24: fundido ($D825). Se aplica al empezar el VBLANK, con la fórmula de
 // la tabla del core: round(c*k/15), k = 15 - nivel (a blanco, sobre 15 - c).
 static void test_fase24() {
@@ -557,6 +600,7 @@ int main() {
   test_fase24();
   test_fase25();
   test_fase26();
+  test_fase27();
   std::printf(fallos ? "test_perif: %d FALLOS\n" : "test_perif: OK\n", fallos);
   return fallos ? 1 : 0;
 }
