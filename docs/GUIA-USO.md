@@ -571,7 +571,7 @@ curl -s -o copia.bin "http://localhost:8080/sdcard/read?name=PACMAN.BIN"
 ```
 === TILEMAP (64 x 32, area 00) ===            mapa completo en hexadecimal
 === ATRIBUTOS (64 x 32, area 01) ===          atributos de cada celda
-=== OAM (32 sprites: X, Y, tile, flags) ===   solo los sprites activos, con paleta y flags
+=== OAM (48 sprites: X, Y, tile, flags) ===   solo los sprites activos, con paleta y flags
 === TILEMAP COMO TEXTO (40x30) ===            zona visible como caracteres
 ```
 
@@ -741,8 +741,8 @@ nombres valen para `LOAD`.
 | `$C040-$C047` | SPI: datos, estado, CS para la SD |
 | `$C050-$C05F` | Multiplicador/divisor: operandos, producto, cociente, resto, control |
 | `$D400-$D41F` | SID 6581 |
-| `$D800-$D825` | Core de Vídeo: puerto indirecto VRAM, scroll, paletas, IRQ, colisión, fundido |
-| `$D900-$D99F` | OAM sombra del vídeo |
+| `$D800-$D827` | Core de Vídeo: puerto indirecto VRAM, scroll, paletas, IRQ, colisión, fundido |
+| `$D900-$D9EF` | OAM sombra del vídeo (48 sprites) |
 
 Detalle completo en `../fpga-6502-16k/docs/07-MANUAL-PROGRAMACION.md`.
 
@@ -797,7 +797,7 @@ Detalle completo en `../fpga-6502-16k/docs/07-MANUAL-PROGRAMACION.md`.
 
 El SID player usa `$D41D-$D41F` para mover los 6 LEDs.
 
-**Vídeo (`$D800-$D825`, `$D900-$D99F`)**
+**Vídeo (`$D800-$D827`, `$D900-$D9EF`)**
 
 | Dir | Uso |
 |---|---|
@@ -815,9 +815,10 @@ El SID player usa `$D41D-$D41F` para mover los 6 LEDs.
 | `$D81E` | IRQ_CTRL (W): bit0 IRQ de VBLANK, bit1 IRQ de línea |
 | `$D81F` | IRQ_LINE (W): línea lógica de la IRQ de línea (240-255 = nunca) |
 | `$D820` | IRQ_STAT (R): pendientes, bit0 VBLANK, bit1 línea; (W) 1 = borra el bit |
-| `$D821`-`$D824` | SPR_COLL (R): sprites que tocaron a otro en el frame anterior (bit n = sprite n) |
+| `$D821`-`$D824` | SPR_COLL (R): sprites 0-31 que tocaron a otro en el frame anterior (bit n = sprite n) |
 | `$D825` | FADE (W): fundido, bits 3:0 nivel (0 normal, 15 negro/blanco), bit 4 a blanco |
-| `$D900`-`$D99F` | OAM sombra: 160 bytes de lectura y escritura, formato de la OAM |
+| `$D826`-`$D827` | SPR_COLL (R) de los sprites 32-39 y 40-47 |
+| `$D900`-`$D9EF` | OAM sombra: 240 bytes de lectura y escritura, formato de la OAM. La copia lleva 160 hasta que el programa escribe en `$D9A0`-`$D9EF`; el reset y el SETUP ocultan los sprites 32-47 |
 
 Áreas de VRAM: `$00` tilemap, `$40` atributos, `$80` patrón fondo plano 0,
 `$A0` patrón fondo plano 1 (`$90`/`$B0`: los mismos, en el banco 1), `$C0` OAM,
@@ -857,7 +858,7 @@ monitor v3.5.0):
 - **Tabla por línea** (`$D819`-`$D81C`): con la tabla de un eje activa, la línea
   lógica L usa `tabla[L]` como scroll de ese eje en vez del de su banda. El reset de la
   placa apaga `LS_CTRL`; la tabla se conserva. El barrido de colisión usa la línea 239.
-- **OAM sombra** (`$D900`-`$D99F` y `$D81D`): la sombra se lee y se escribe como memoria
+- **OAM sombra** (`$D900`-`$D9EF` y `$D81D`): la sombra se lee y se escribe como memoria
   y `$D81D` deja pedida la copia, que `Video::tick_frame` hace entera al llegar a
   la línea 480 (principio del VBLANK) si el init/setup ha terminado, igual que el core.
   Lo escrito después por el puerto `$D800`-`$D802` vale hasta la siguiente copia. El
@@ -874,7 +875,7 @@ monitor v3.6.0):
   es por nivel (`pendiente & IRQ_CTRL`) y se suma a las del timer y la UART en el bus.
   Escribir `$D820` borra los bits a 1. El reset de la placa deja `IRQ_CTRL = 0`,
   `IRQ_LINE = $FF` y nada pendiente.
-- **Colisión sprite↔sprite** (`$D821`-`$D824`, STATUS bit 3): en la línea 480, antes de
+- **Colisión sprite↔sprite** (`$D821`-`$D824` y `$D826`-`$D827`, STATUS bit 3): en la línea 480, antes de
   la copia de la OAM sombra, `barrido_spr_spr` recorre el frame con la OAM vigente y
   marca, en cada píxel, los dos sprites opacos de menor índice entre los 16 aceptados de
   la línea. Igual que el core cuando la OAM no cambia durante el frame visible.
@@ -1032,7 +1033,7 @@ EMU: 3.37 MHz | audio: colchon=21.1 ms + periodo=21.3 ms -> latencia ~42.4 ms | 
 ### Vídeo
 
 Reproduce el Core de Vídeo: tilemap 64×32, atributos, patrones 2bpp planar,
-32 sprites con flip y escala 2×, 3 bandas de scroll y 64 entradas de paleta
+48 sprites con flip y escala 2×, 3 bandas de scroll y 64 entradas de paleta
 (8+8 paletas), con flips y prioridad de celda
 RGB444. La fuente C64 se carga al arrancar, como hace el FPGA en el setup.
 
@@ -1264,7 +1265,7 @@ sólida** (bit 4 del atributo). Permite que el juego detecte paredes sin
 duplicar el mapa en RAM.
 
 El core lo calcula **una vez por frame, al entrar en el blanking vertical**
-(`video_core.vhd`), recorriendo los 32 sprites:
+(`video_core.vhd`), recorriendo los 48 sprites (los 32-47 solo si `Y < 240`):
 
 ```
 punto = (X + dx, Y + dy)        dx/dy del COLL_POINT (byte +4 del OAM)
@@ -1279,7 +1280,7 @@ Detalles que conviene conocer porque no son evidentes:
 | **`COLL_POINT`** (byte +4) | Elige qué píxel del sprite se comprueba: `bits 2:0` = dx, `bits 5:3` = dy (0–7) |
 | **`SCALE2X` escala el punto** | Con el sprite a 2×, `dx`/`dy` se duplican (y `7` pasa a `15`, no a `14`) |
 | **Se aplica el scroll** | El punto se pasa a coordenadas de mundo antes de leer la celda (`cc645d3`) |
-| **`Y ≥ 248` no excluye** | Desactiva el **dibujado**, pero el barrido recorre los 32 sprites igual |
+| **`Y ≥ 248` no excluye** | Desactiva el **dibujado**, pero el barrido recorre los sprites 0-31 igual |
 | **No es sticky** | Se recalcula entero cada frame; `clear_stats` existe en el RTL pero no se usa |
 
 > **Con scroll**, la celda que se lee es la misma que se ve bajo el sprite:
@@ -1292,7 +1293,7 @@ Detalles que conviene conocer porque no son evidentes:
 > dibujada**: la **inferior** si está configurada, o el scroll normal si no hay
 > split.
 >
-> El motivo de fondo es que **no hay un scroll válido para los 32 sprites a la
+> El motivo de fondo es que **no hay un scroll válido para todos los sprites a la
 > vez**: la señal es única y el barrido los recorre todos con el mismo valor.
 > Con split activo, solo los sprites de esa última banda se comprueban contra la
 > celda correcta.

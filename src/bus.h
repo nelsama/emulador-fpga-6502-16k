@@ -16,7 +16,7 @@
 //   $C000-$C0FF  GPIO + I2C + UART + Timer + SPI + mul/div ($C050-$C05F) + bancos de PSRAM ($C060-$C06F)
 //   $E000-$EFFF  Ventana de 4 KB a la PSRAM de 4 MB (Fase 25)
 //   $D400-$D41F  SID 6581
-//   $D800-$D824  Vídeo (+ OAM sombra $D900-$D99F)
+//   $D800-$D827  Vídeo (+ OAM sombra $D900-$D9EF)
 //   $FFFA-$FFFF  Vectores -> redirigidos a ROM $3FFA-$3FFF
 class Bus {
 public:
