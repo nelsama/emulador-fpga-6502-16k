@@ -152,7 +152,7 @@ Video::Video() {
 }
 
 bool Video::decodes(uint16_t addr) const {
-  return (addr >= 0xD800 && addr <= 0xD827) || addr == 0xD82E || addr == 0xD82F ||
+  return (addr >= 0xD800 && addr <= 0xD828) || addr == 0xD82E || addr == 0xD82F ||
          (addr >= 0xD900 && addr < 0xD900 + OAM_BYTES);   // OAM sombra (lectura y escritura)
 }
 
@@ -275,11 +275,18 @@ void Video::write(uint16_t addr, uint8_t data, bool& resp) {
     case 0xD819: ls_ctrl_ = data & 0x03; break;
     case 0xD81A: ls_line_ = data; break;
     case 0xD81B: ls_lo_ = data; break;
-    case 0xD81C:
-      // Escribe la entrada (bit 7 = tabla Y) y LS_LINE++, saturando en 255.
-      ls_tab_[(data >> 7) & 1][ls_line_] = (uint16_t)(((data & 0x07) << 8) | ls_lo_);
-      if (ls_line_ != 0xFF) ls_line_++;
+    case 0xD81C: {
+      // Escribe el valor en LS_COUNT lineas seguidas desde LS_LINE (Fase 28;
+      // 0 = 256, sin pasar de la 255) y LS_LINE += LS_COUNT, saturando en 255.
+      // Con LS_COUNT = 1 es lo de siempre. El core las copia a 1 por ciclo de
+      // 27 MHz (como mucho 9,5 us): para el CPU es instantaneo.
+      const int n = ls_count_ ? ls_count_ : 256;
+      const uint16_t v = (uint16_t)(((data & 0x07) << 8) | ls_lo_);
+      for (int i = 0; i < n && ls_line_ + i <= 0xFF; i++) ls_tab_[(data >> 7) & 1][ls_line_ + i] = v;
+      ls_line_ = (uint8_t)std::min(0xFF, ls_line_ + n);
       break;
+    }
+    case 0xD828: ls_count_ = data; break;   // LS_COUNT (Fase 28)
     case 0xD81D: commit_pend_ = true; break;   // copiar la sombra en el próximo VBLANK
     // IRQ DE VÍDEO (Fase 23)
     case 0xD81E: irq_en_ = data & 0x03; break;
@@ -512,6 +519,7 @@ void Video::reset_placa() {
   vid_addr_lo_ = vid_addr_hi_ = 0;
   vid_step_ = 1;
   vid_phase_ = 0;
+  ls_count_ = 1;
   scroll_x_lo_ = scroll_x_hi_ = scroll_y_lo_ = scroll_y_hi_ = 0;
   band2_x_lo_ = band2_x_hi_ = band2_y_lo_ = band2_y_hi_ = 0;
   band3_x_lo_ = band3_x_hi_ = band3_y_lo_ = band3_y_hi_ = 0;

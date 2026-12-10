@@ -532,6 +532,33 @@ static void test_fase27() {
   check(b.read(0xD802) == 0, "27: la OAM no se lee (0)");
 }
 
+// Fase 28: LS_COUNT ($D828). Cada LS_HI copia el valor en LS_COUNT lineas
+// (0 = 256, sin pasar de la 255) y LS_LINE avanza LS_COUNT (satura en 255).
+static void test_fase28() {
+  Maquina k({0xEA});
+  Bus& b = k.bus;
+  Video* v = b.video();
+  auto put = [&](int tabla, int linea, int n, int valor) {
+    b.write(0xD828, (uint8_t)n); b.write(0xD81A, (uint8_t)linea);
+    b.write(0xD81B, (uint8_t)valor); b.write(0xD81C, (uint8_t)((tabla << 7) | (valor >> 8)));
+  };
+  put(0, 10, 80, 0x123);
+  check(v->line_scroll(0, 9) == 0 && v->line_scroll(0, 10) == 0x123 &&
+        v->line_scroll(0, 89) == 0x123 && v->line_scroll(0, 90) == 0, "28: 80 lineas con una escritura");
+  b.write(0xD81B, 0x45); b.write(0xD81C, 0x80);       // sigue en la 90, tabla Y
+  check(v->line_scroll(1, 90) == 0x45 && v->line_scroll(1, 169) == 0x45 &&
+        v->line_scroll(1, 170) == 0, "28: LS_LINE avanzo 80 y LS_COUNT se mantiene");
+  put(0, 200, 0, 0x7FF);                               // 256: hasta la 255
+  check(v->line_scroll(0, 255) == 0x7FF && v->line_scroll(0, 0) == 0, "28: 0 = 256, sin dar la vuelta");
+  b.write(0xD828, 1); b.write(0xD81B, 0x11); b.write(0xD81C, 0x00);
+  check(v->line_scroll(0, 255) == 0x11, "28: LS_LINE quedo saturada en 255");
+  put(1, 5, 1, 0x22);
+  check(v->line_scroll(1, 5) == 0x22 && v->line_scroll(1, 6) == 0, "28: con LS_COUNT = 1, una linea");
+  b.reset_placa();
+  b.write(0xD81A, 30); b.write(0xD81B, 0x33); b.write(0xD81C, 0x00);
+  check(v->line_scroll(0, 30) == 0x33 && v->line_scroll(0, 31) == 0x123, "28: el reset deja LS_COUNT = 1");
+}
+
 // Fase 24: fundido ($D825). Se aplica al empezar el VBLANK, con la fórmula de
 // la tabla del core: round(c*k/15), k = 15 - nivel (a blanco, sobre 15 - c).
 static void test_fase24() {
@@ -601,6 +628,7 @@ int main() {
   test_fase25();
   test_fase26();
   test_fase27();
+  test_fase28();
   std::printf(fallos ? "test_perif: %d FALLOS\n" : "test_perif: OK\n", fallos);
   return fallos ? 1 : 0;
 }

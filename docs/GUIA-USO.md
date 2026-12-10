@@ -820,6 +820,7 @@ El SID player usa `$D41D-$D41F` para mover los 6 LEDs.
 | `$D821`-`$D824` | SPR_COLL (R): sprites 0-31 que tocaron a otro en el frame anterior (bit n = sprite n) |
 | `$D825` | FADE (W): fundido, bits 3:0 nivel (0 normal, 15 negro/blanco), bit 4 a blanco |
 | `$D826`-`$D827` | SPR_COLL (R) de los sprites 32-39 y 40-47 |
+| `$D828` | LS_COUNT (W): líneas de la tabla por línea que escribe cada `LS_HI` (1 tras el reset; 0 = 256) |
 | `$D82E` | VID_STEP (W): paso del auto-incremento de `$D82F` (1 tras el reset) |
 | `$D82F` | VID_DATA_INC (R/W): como `$D802` y después avanza la dirección (patrones: plano 0/1 alternados) |
 | `$D900`-`$D9EF` | OAM sombra: 240 bytes de lectura y escritura, formato de la OAM. La copia lleva 160 hasta que el programa escribe en `$D9A0`-`$D9EF`; el reset y el SETUP ocultan los sprites 32-47 |

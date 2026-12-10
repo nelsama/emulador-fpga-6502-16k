@@ -44,12 +44,12 @@ Y abre en el navegador **<http://localhost:8080>** para ver el vídeo en vivo.
 | Componente | Estado | Notas |
 |---|---|---|
 | CPU 6502 | ✅ | 151 opcodes, ciclos reales por instrucción |
-| RAM 32 KB + ROM 16 KB | ✅ | monitor v3.10.0, vectores mapeados |
+| RAM 32 KB + ROM 16 KB | ✅ | monitor v3.11.0, vectores mapeados |
 | UART | ✅ | fiel a `uart.vhd`, entrega a ritmo serial |
 | SD / SPI | ✅ | protocolo SD completo, FAT16/FAT32 con carpetas y archivos de hasta 4 MB (como el monitor v3.7.0: `PLOAD` los lleva a la PSRAM) |
 | Timer / RTC | ✅ | contadores con latch, 6.75 MHz |
 | SID 6581 | ✅ | **reSIDfp** (VICE), reloj 27 MHz/28 |
-| Core de Vídeo | ✅ | 512 tiles (2 bancos) con flips y prioridad de celda, 48 sprites (256 patrones, 16 por línea; los 32-47 ocultos para los programas de 32), lectura de la VRAM y auto-incremento del puerto (`$D82E`/`$D82F`), 8+8 paletas, scroll por bandas y tabla por línea, OAM sombra, IRQ de VBLANK y de línea, colisión sprite↔sprite, fundido. Pinta línea a línea al paso del barrido, así que se ven los cambios de paleta, OAM o scroll hechos a mitad de pantalla |
+| Core de Vídeo | ✅ | 512 tiles (2 bancos) con flips y prioridad de celda, 48 sprites (256 patrones, 16 por línea; los 32-47 ocultos para los programas de 32), lectura de la VRAM y auto-incremento del puerto (`$D82E`/`$D82F`), franjas en la tabla por línea (`LS_COUNT`), 8+8 paletas, scroll por bandas y tabla por línea, OAM sombra, IRQ de VBLANK y de línea, colisión sprite↔sprite, fundido. Pinta línea a línea al paso del barrido, así que se ven los cambios de paleta, OAM o scroll hechos a mitad de pantalla |
 | Multiplicador/divisor | ✅ | `$C050-$C05F`, 16×16 y 16/16 con o sin signo, como `math_unit.vhd` |
 | Bancos de PSRAM | ✅ | 4 MB: ventana de 4 KB en `$E000-$EFFF` y puerto `$C060-$C067`, como `bank_unit.vhd` |
 | GPIO | ✅ | joystick Atari (puerto 1) + 6 LEDs (puerto 2) |
@@ -232,7 +232,7 @@ src/
 third_party/residfp/   núcleo SID de VICE (GPL v2+)
 tools/                 gen_font, gen_font_cp437, test_terminal, extract_rom,
                        sd_tool, diag_rx, crear_sd.sh, emu_agent.py
-rom/monitor.bin        ROM del monitor v3.10.0
+rom/monitor.bin        ROM del monitor v3.11.0
 sdcard/                contenido de la SD (la imagen se regenera con tools/crear_sd.sh)
 run.sh / run.bat             lanzadores (sin depuracion)
 run_debug.sh / run_debug.bat  lanzadores con depuracion HTTP

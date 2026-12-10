@@ -245,6 +245,7 @@ private:
   void    avanzar_vram();
   bool    area_patron() const;
   uint8_t vid_step_ = 1;     // $D82E
+  uint8_t ls_count_ = 1;     // $D828 LS_COUNT (Fase 28): lineas por LS_HI, 0 = 256
   uint8_t vid_phase_ = 0;
   void default_palette();
   uint16_t pal_index(int area, uint8_t attrib_byte, uint8_t color) const;
